@@ -1,0 +1,29 @@
+/* Proyecto de Supabase de RECEPCION-INLO (login del kiosko y datos de 3PD).
+   La clave publicable puede ir en el navegador: lo que protege los datos son
+   las funciones de supabase/kiosko.sql. NUNCA poner aquí la secret/service_role. */
+export const SUPABASE_URL = "https://kihpfbxgdjnwkhsobpez.supabase.co";
+export const SUPABASE_CLAVE = "sb_publishable_zSUQYGfgS74jbb1JfcBbkg_Q2BkgsIH";
+
+export const SECCIONES = {
+  "mq.cumplimiento": { grupo: "mq", nombre: "Cumplimiento", detalle: "Producción contra lo programado" },
+  "mq.averias": { grupo: "mq", nombre: "Averías", detalle: "Porcentaje, causales y materiales" },
+  "mq.remisiones": { grupo: "mq", nombre: "Remisiones", detalle: "Estado de cada remisión" },
+  "mq.inventario": { grupo: "mq", nombre: "Inventario", detalle: "Existencias y alertas" },
+  "mq.vehiculos": { grupo: "mq", nombre: "Vehículos MQ", detalle: "Vehículos del canal Maquila" },
+  "3pd.muelles": { grupo: "3pd", nombre: "Muelles y patio", detalle: "Qué está pasando ahora" },
+  "3pd.vehiculos": { grupo: "3pd", nombre: "Vehículos", detalle: "Listado del periodo" },
+  "3pd.tiempos": { grupo: "3pd", nombre: "Citas y tiempos", detalle: "Puntualidad y permanencia" },
+};
+
+export const GRUPOS = { mq: { nombre: "Maquila" }, "3pd": { nombre: "3PD" } };
+
+const delGrupo = (g) => Object.keys(SECCIONES).filter((s) => SECCIONES[s].grupo === g);
+
+/* Lo que trae cada rol de entrada; el administrador lo ajusta por persona. */
+export const ROLES = {
+  administrador: { nombre: "Administrador", secciones: Object.keys(SECCIONES) },
+  gerencia: { nombre: "Gerencia", secciones: Object.keys(SECCIONES) },
+  pepsico: { nombre: "PepsiCo", secciones: Object.keys(SECCIONES).filter((s) => s !== "mq.inventario") },
+  maquila: { nombre: "Maquila", secciones: delGrupo("mq") },
+  "3pd": { nombre: "3PD", secciones: delGrupo("3pd") },
+};

@@ -1,0 +1,9 @@
+{
+  "name": "kioskopepsico",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node dev/servidor.mjs",
+    "test": "node --test pruebas/"
+  }
+}

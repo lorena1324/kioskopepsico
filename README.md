@@ -1,0 +1,66 @@
+# Kiosko PepsiCo
+
+Un solo ingreso para ver **Maquila** (PROYECTO-MQ-) y **3PD** (RECEPCION-INLO), separadas. Cada persona ve solo lo que su rol y su visión permiten. El kiosko no modifica ninguna de las dos aplicaciones: solo lee.
+
+| | Maquila (naranja) | 3PD (azul) |
+|---|---|---|
+| Viene de | API de PROYECTO-MQ- | Supabase de RECEPCION-INLO |
+| Qué incluye | Cumplimiento, averías, remisiones, inventario, vehículos del canal MQ | Muelles y patio, vehículos, citas y tiempos |
+| Límite | Cuenta de solo lectura | Solo la bodega J3. Alkosto (J4) y B9 no salen |
+
+## Roles
+
+| Rol | Visión de entrada |
+|---|---|
+| Administrador | Todo, y la pantalla Usuarios |
+| Gerencia | Todo |
+| PepsiCo | Todo menos inventario |
+| Maquila | Solo Maquila |
+| 3PD | Solo 3PD |
+
+El administrador puede ajustar la visión de cada persona, casilla por casilla.
+
+## Puesta en marcha (una sola vez)
+
+### 1. Supabase
+1. Abra el proyecto de **RECEPCION-INLO** en supabase.com.
+2. **SQL Editor** → **New query**. Pegue todo el archivo `supabase/kiosko.sql` → **Run**.
+
+Quien ya es `administrador` activo en RECEPCION-INLO entra al kiosko como administrador, con su mismo correo y contraseña. Los demás no ven nada hasta que se les asigne visión.
+
+### 2. Cuentas en Maquila
+En el aplicativo de Maquila, **Usuarios**, cree dos cuentas nuevas solo para el kiosko:
+- una con rol **Pantalla (televisor)**: cumplimiento, averías e inventario;
+- una con rol **Consulta**: remisiones.
+
+### 3. Netlify
+1. **Add new project** → **Import an existing project** → GitHub → `kioskopepsico` → **Deploy**. No hay que cambiar nada: lo trae `netlify.toml`.
+2. **Project configuration** → **Environment variables** → **Add a variable**:
+
+| Variable | Valor |
+|---|---|
+| `MQ_API_URL` | Dirección del backend de Maquila en Render, sin `/api` |
+| `MQ_DOCUMENTO` y `MQ_CLAVE` | La cuenta Pantalla |
+| `MQ_REM_DOCUMENTO` y `MQ_REM_CLAVE` | La cuenta Consulta |
+
+3. **Deploys** → **Trigger deploy** → **Deploy project**.
+
+Las claves van solo en Netlify: nunca en el código ni en un chat. Mientras falten, 3PD funciona y Maquila avisa que no está conectada.
+
+### 4. Usuarios
+1. Supabase → **Authentication** → **Users** → **Add user**, con **Auto Confirm User** marcado.
+2. En el kiosko, **Usuarios**: abra la persona, elija el rol, ajuste la visión y **Guardar visión**.
+
+Quitar "Puede entrar" le cierra el kiosko de inmediato. No cambia su acceso a RECEPCION-INLO.
+
+## Cómo cuenta
+- El día va de 6:00 a 6:00, igual que en las dos aplicaciones.
+- Cumplimiento, averías, remisiones e inventario los calcula Maquila. El kiosko solo los muestra.
+- Las cifras de **Vehículos** y **Citas y tiempos** cuentan solo el canal 3PD. Los que quedaron sin canal se avisan aparte y se pueden filtrar. El tablero **Muelles y patio** muestra los 3PD y los sin canal, y marca como ocupado el muelle de un vehículo de Maquila.
+- Cita en hora: 10 minutos antes o después. Una cita cancelada que no llegó no cuenta como llegada.
+- No se muestran conductor, cédula, operarios ni cobros.
+
+## En el equipo
+- `npm run dev` y abrir http://localhost:3200
+- Con datos inventados: http://localhost:3200/?ejemplo. El correo es el rol (por ejemplo `pepsico@x.test`); la contraseña, cualquiera.
+- `npm test` corre las pruebas.

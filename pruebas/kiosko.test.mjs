@@ -1,0 +1,117 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { delPeriodo, desfaseCita, diaOperativo, metaMuelle, muelles, nivel, resumenCitas, tiempos } from "../public/js/calculo.js";
+import { celdaCsv, e } from "../public/js/ui.js";
+import maquila from "../netlify/functions/maquila.mjs";
+
+test("el día operativo va de 6 a 6 en hora de Colombia", () => {
+  assert.equal(diaOperativo(Date.parse("2026-11-30T05:59:00-05:00")), "2026-11-29");
+  assert.equal(diaOperativo(Date.parse("2026-11-30T06:00:00-05:00")), "2026-11-30");
+});
+
+test("cita: cruce de medianoche, sin cita y cita cancelada que no llegó", () => {
+  assert.equal(desfaseCita({ programado: true, horaProgramacion: "2026-11-30T23:50", horaEntrada: "2026-11-30T00:10" }), 20);
+  assert.equal(desfaseCita({ programado: false, horaEntrada: "2026-11-30T08:00" }), null);
+  const cancelada = { programado: true, cancelado: true, horaProgramacion: "2026-11-30T08:00", horaEntrada: "2026-11-30T08:00" };
+  assert.equal(desfaseCita(cancelada), null);
+  const r = resumenCitas([cancelada, { programado: true, horaProgramacion: "2026-11-30T08:00", horaEntrada: "2026-11-30T08:10" }]);
+  assert.equal(r.enHora, 100);
+});
+
+test("tiempos en patio y muelle salen del historial", () => {
+  const v = { horaSalida: "2026-11-30T10:00", historial: [
+    { fecha: "2026-11-30T08:00", tipo: "entrada", ubicacion: "Patio" },
+    { fecha: "2026-11-30T08:30", tipo: "ubicacion", ubicacion: "Muelle 2 - A" },
+    { fecha: "2026-11-30T10:00", tipo: "salida" }] };
+  assert.deepEqual(tiempos(v), { patio: 30, muelle: 90 });
+});
+
+test("meta de muelle: paletizado, Ambos = suma y sin meta no alerta", () => {
+  const config = { tipologias: [{ id: "x", tiempos: { Cargue: { meta: 100, metaPaletizado: 40 }, Descargue: { meta: 60 } } }] };
+  assert.equal(metaMuelle({ tipologia: "x", tipo: "Cargue", modalidad: "Paletizado" }, config), 40);
+  assert.equal(metaMuelle({ tipologia: "x", tipo: "Ambos", horaSalida: "x" }, config), 160);
+  assert.equal(nivel(9999, metaMuelle({ tipologia: "otra", tipo: "Cargue" }, config)), "normal");
+});
+
+test("muelles: 8 por defecto, y los del otro canal no salen libres", () => {
+  const m = muelles({ config: { muelles: 0 }, muellesOtroCanal: ["5", null], vehiculos: [{ ubicacion: "Muelle", numeroMuelle: 2, horaSalida: null }] });
+  assert.equal(m.length, 8);
+  assert.ok(m[1].vehiculo && m[4].otro && !m[0].vehiculo && !m[0].otro);
+});
+
+test("del periodo: un activo que entró antes no cuenta como llegada", () => {
+  const d = { corte: 6, desde: "2026-11-30", hasta: "2026-11-30", vehiculos: [{ horaEntrada: "2026-11-30T05:59" }, { horaEntrada: "2026-11-30T06:00" }, { horaEntrada: "2026-12-01T05:59" }, { horaEntrada: "2026-12-01T06:00" }] };
+  assert.equal(delPeriodo(d).length, 2);
+});
+
+test("lo que viene de datos no se ejecuta", () => {
+  assert.equal(e('<img onerror="x">'), "&lt;img onerror=&quot;x&quot;&gt;");
+  assert.equal(celdaCsv("=HYPERLINK(1)"), '"\'=HYPERLINK(1)"');
+  assert.equal(celdaCsv(-5), '"-5"');
+});
+
+/* ---------- puente ---------- */
+const llamadas = [];
+let perfil = null, estadoLogin = 200, caducado = false;
+globalThis.fetch = async (url, op = {}) => {
+  url = String(url);
+  llamadas.push(url);
+  const r = (c, s = 200) => new Response(JSON.stringify(c), { status: s });
+  if (url.includes("rpc/kiosko_perfil")) return op.headers.Authorization === "Bearer malo" ? r({}, 401) : r(perfil);
+  if (url.endsWith("/auth/login")) return estadoLogin === 200 ? r({ token: "T" }) : r({}, estadoLogin);
+  if (caducado) { caducado = false; return r({}, 401); }
+  if (url.includes("/averias/informe")) return r({ maximoPorcentaje: 1, total: {}, porDia: [], porCausal: [], topMateriales: [], secreto: "no debe salir" });
+  if (url.includes("/mfr/mensual")) return r({}, 403);
+  return r({}, 404);
+};
+const ir = (recurso, { q = "desde=2026-11-30&hasta=2026-11-30", token = "bueno", metodo = "GET" } = {}) =>
+  maquila(new Request(`http://x/api/maquila/${recurso}?${q}`, { method: metodo, headers: token ? { authorization: `Bearer ${token}` } : {} }));
+const todo = { rol: "gerencia", secciones: ["mq.averias", "mq.cumplimiento"] };
+
+test("puente: sin configurar lo dice y no llama a Maquila", async () => {
+  perfil = todo;
+  const r = await ir("averias");
+  assert.equal(r.status, 503);
+  assert.equal((await r.json()).codigo, "MQ_SIN_CONFIGURAR");
+});
+
+test("puente: revisa sesión, visión, fechas y recurso", async () => {
+  Object.assign(process.env, { MQ_API_URL: "https://mq.test/", MQ_DOCUMENTO: "1", MQ_CLAVE: "prueba" });
+  assert.equal((await ir("averias", { token: null })).status, 401);
+  assert.equal((await ir("averias", { token: "malo" })).status, 401);
+  assert.equal((await ir("toString")).status, 404);
+  assert.equal((await ir("averias", { metodo: "POST" })).status, 405);
+  perfil = null;
+  assert.equal((await ir("averias")).status, 403);
+  perfil = { rol: "3pd", secciones: ["3pd.muelles"] };
+  llamadas.length = 0;
+  assert.equal((await ir("averias")).status, 403);
+  assert.ok(!llamadas.some((u) => u.includes("mq.test")), "sin visión no se toca Maquila");
+  perfil = todo;
+  for (const q of ["desde=2026-02-30&hasta=2026-03-01", "desde=2026-11-30&hasta=2026-11-01", "desde=2026-01-01&hasta=2026-11-30", ""]) assert.equal((await ir("averias", { q })).status, 400);
+});
+
+test("puente: entrega solo los campos del kiosko y renueva el token vencido", async () => {
+  const r = await ir("averias");
+  assert.equal(r.status, 200);
+  assert.ok(!("secreto" in (await r.json())));
+  caducado = true;
+  assert.equal((await ir("averias", { q: "desde=2026-11-29&hasta=2026-11-29" })).status, 200);
+});
+
+test("puente: la copia no se salta el permiso", async () => {
+  perfil = { rol: "3pd", secciones: ["3pd.muelles"] };
+  assert.equal((await ir("averias")).status, 403);
+  perfil = todo;
+});
+
+test("puente: sin permiso en Maquila lo explica; clave mala no se reintenta enseguida", async () => {
+  assert.equal((await (await ir("cumplimiento")).json()).codigo, "MQ_PERMISO");
+  Object.assign(process.env, { MQ_REM_DOCUMENTO: "2", MQ_REM_CLAVE: "mala" });
+  perfil = { rol: "maquila", secciones: ["mq.remisiones"] };
+  estadoLogin = 401;
+  llamadas.length = 0;
+  await ir("remisiones");
+  await ir("remisiones");
+  assert.equal(llamadas.filter((u) => u.endsWith("/auth/login")).length, 1);
+});

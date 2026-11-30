@@ -1,0 +1,107 @@
+/* Única salida del kiosko: Supabase (sesión y 3PD) y el puente de Maquila. */
+import { SUPABASE_URL, SUPABASE_CLAVE } from "./config.js";
+
+const LLAVE = "kiosko_sesion";
+let sesion = leer();
+let renovando = null;
+
+export class ErrorKiosko extends Error {
+  constructor(codigo, mensaje) { super(mensaje); this.codigo = codigo; }
+}
+
+function leer() {
+  try { return JSON.parse(sessionStorage.getItem(LLAVE) || localStorage.getItem(LLAVE)); } catch { return null; }
+}
+
+function guardar(datos, recordar) {
+  sesion = { token: datos.access_token, renovar: datos.refresh_token, vence: Date.now() + (datos.expires_in - 60) * 1000, recordar };
+  (recordar ? sessionStorage : localStorage).removeItem(LLAVE);
+  (recordar ? localStorage : sessionStorage).setItem(LLAVE, JSON.stringify(sesion));
+}
+
+function olvidar() {
+  sesion = null;
+  localStorage.removeItem(LLAVE);
+  sessionStorage.removeItem(LLAVE);
+}
+
+async function pedir(url, opciones) {
+  try {
+    return await fetch(url, { ...opciones, signal: AbortSignal.timeout(45_000) });
+  } catch {
+    throw new ErrorKiosko("SIN_RED", "No hay conexión. Revise la red e intente de nuevo.");
+  }
+}
+
+const auth = (ruta, cuerpo, token) => pedir(`${SUPABASE_URL}/auth/v1/${ruta}`, {
+  method: "POST",
+  headers: { apikey: SUPABASE_CLAVE, "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  body: JSON.stringify(cuerpo),
+});
+
+async function token() {
+  if (!sesion) throw new ErrorKiosko("SESION", "Inicie sesión.");
+  if (Date.now() < sesion.vence) return sesion.token;
+  renovando ??= (async () => {
+    const r = await auth("token?grant_type=refresh_token", { refresh_token: sesion.renovar });
+    if (r.status >= 500 || r.status === 429) throw new ErrorKiosko("SIN_RED", "El servicio de usuarios no responde. Se reintentará.");
+    if (!r.ok) { olvidar(); throw new ErrorKiosko("SESION", "La sesión venció. Inicie sesión de nuevo."); }
+    const datos = await r.json();
+    if (sesion) guardar(datos, sesion.recordar); // pudo cerrar sesión mientras tanto
+  })().finally(() => { renovando = null; });
+  await renovando;
+  if (!sesion) throw new ErrorKiosko("SESION", "Inicie sesión.");
+  return sesion.token;
+}
+
+async function rpc(nombre, cuerpo = {}) {
+  const r = await pedir(`${SUPABASE_URL}/rest/v1/rpc/${nombre}`, {
+    method: "POST",
+    headers: { apikey: SUPABASE_CLAVE, Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" },
+    body: JSON.stringify(cuerpo),
+  });
+  if (r.status === 401) { olvidar(); throw new ErrorKiosko("SESION", "La sesión venció. Inicie sesión de nuevo."); }
+  const datos = await r.json().catch(() => null);
+  if (r.ok) return datos;
+  if (datos?.code === "PGRST202") throw new ErrorKiosko("SIN_INSTALAR", "Falta instalar el kiosko en Supabase (archivo supabase/kiosko.sql).");
+  if (datos?.message === "SIN_VISION") throw new ErrorKiosko("SIN_VISION", "Su usuario no tiene visión de esta información.");
+  if (datos?.message === "NO_A_SI_MISMO") throw new ErrorKiosko("NO_A_SI_MISMO", "No puede quitarse a sí mismo el rol de administrador ni desactivarse.");
+  throw new ErrorKiosko("ERROR", "Supabase no pudo responder esta consulta.");
+}
+
+export const api = {
+  haySesion: () => !!sesion,
+
+  async entrar(correo, clave, recordar) {
+    const r = await auth("token?grant_type=password", { email: correo, password: clave });
+    if (r.status === 429) throw new ErrorKiosko("LIMITE", "Demasiados intentos. Espere unos minutos e intente de nuevo.");
+    if (!r.ok) throw new ErrorKiosko("CREDENCIALES", r.status >= 500 ? "El servicio de usuarios no responde. Intente en un momento." : "Correo o contraseña incorrectos.");
+    guardar(await r.json(), recordar);
+    try { return await this.perfil(); } catch (e) { olvidar(); throw e; }
+  },
+
+  async perfil() {
+    const p = await rpc("kiosko_perfil");
+    if (!p) { olvidar(); throw new ErrorKiosko("SIN_ACCESO", "Su usuario todavía no tiene visión en el kiosko. Pida acceso al administrador."); }
+    return p;
+  },
+
+  async salir() {
+    const t = sesion?.token;
+    olvidar();
+    if (t) await auth("logout?scope=local", {}, t).catch(() => {});
+  },
+
+  vehiculos: (segmento, { desde, hasta }) => rpc("kiosko_vehiculos", { segmento, desde, hasta }),
+
+  async maquila(recurso, { desde, hasta }) {
+    const r = await pedir(`/api/maquila/${recurso}?${new URLSearchParams({ desde, hasta })}`, { headers: { Authorization: `Bearer ${await token()}` } });
+    const datos = await r.json().catch(() => null);
+    if (r.ok && datos) return datos;
+    if (r.status === 401) olvidar();
+    throw new ErrorKiosko(datos?.codigo || "ERROR", datos?.mensaje || "El puente de Maquila no respondió.");
+  },
+
+  usuarios: () => rpc("kiosko_admin_lista"),
+  guardarUsuario: (u) => rpc("kiosko_admin_guardar", { usuario: u.id, nuevo_nombre: u.nombre, nuevo_rol: u.rol, nuevas_secciones: u.secciones, nuevo_activo: u.activo }),
+};

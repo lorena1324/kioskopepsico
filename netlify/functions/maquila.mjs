@@ -1,0 +1,235 @@
+/* =========================================================
+   PUENTE HACIA LA API DE MAQUILA (PROYECTO-MQ-)
+
+   El navegador nunca habla con Maquila ni ve su usuario: pide aquí con su
+   sesión del kiosko, se revisa QUÉ puede ver, y esta función consulta con
+   una cuenta de solo lectura guardada en las variables de Netlify.
+
+   GET /api/maquila/<recurso>?desde=AAAA-MM-DD&hasta=AAAA-MM-DD
+
+   Variables (Netlify → Site configuration → Environment variables):
+     MQ_API_URL                 https://<servicio>.onrender.com   (sin /api)
+     MQ_DOCUMENTO, MQ_CLAVE     cuenta con rol PANTALLA_TV
+     MQ_REM_DOCUMENTO, MQ_REM_CLAVE   (opcional) cuenta con rol CONSULTA, para remisiones
+   ========================================================= */
+
+import { SUPABASE_URL, SUPABASE_CLAVE } from "../../public/js/config.js";
+
+const DIAS_MAXIMO = 93;
+const COPIA_MS = 30_000;
+const ESPERA_TRAS_FALLO_MS = 120_000; // Maquila bloquea tras 8 intentos en 15 min: no insistir
+
+const RECURSOS = {
+  cumplimiento: {
+    seccion: "mq.cumplimiento", cuenta: "TABLEROS",
+    leer: async (pedir, r) => {
+      const c = await pedir("/mfr/mensual", r);
+      return {
+        meta: c.meta, mfr: c.mfr, averias: c.averias, personas: c.personas, porDia: c.porDia,
+        porTurno: c.porTurno ?? [], porArmado: c.porArmado ?? [], motivos: (c.motivos ?? []).slice(0, 8),
+      };
+    },
+  },
+  hora: {
+    seccion: "mq.cumplimiento", cuenta: "TABLEROS",
+    leer: async (pedir, r) => {
+      const h = await pedir("/mfr/hora-a-hora", { fecha: r.hasta });
+      return {
+        fecha: h.fechaOperativa,
+        filas: h.total?.filas ?? [],
+        totalMeta: h.total?.totalMetaCajas ?? 0, totalReal: h.total?.totalRealCajas ?? 0,
+        productos: (h.productos ?? []).map((p) => ({ codigo: p.codigo, descripcion: p.descripcion, meta: p.totalMetaCajas, real: p.totalRealCajas })),
+      };
+    },
+  },
+  averias: {
+    seccion: "mq.averias", cuenta: "TABLEROS",
+    leer: async (pedir, r) => {
+      const a = await pedir("/averias/informe", r);
+      return {
+        maximoPorcentaje: a.maximoPorcentaje, total: a.total, porDia: a.porDia, porCausal: a.porCausal,
+        topMateriales: (a.topMateriales ?? []).map(({ codigo, nombre, unidad, clase, averiada }) => ({ codigo, nombre, unidad, clase, averiada })),
+        conclusion: a.conclusion ?? [],
+      };
+    },
+  },
+  remisiones: {
+    seccion: "mq.remisiones", cuenta: "REMISIONES",
+    leer: async (pedir, r) => {
+      const [resumen, lista, turnos] = await Promise.all([
+        pedir("/remisiones/resumen", r),
+        pedir("/remisiones", { ...r, pagina: "1", porPagina: "100" }),
+        pedir("/catalogos/turnos", {}),
+      ]);
+      const nombreTurno = Object.fromEntries((turnos ?? []).map((t) => [t.id, t.nombre]));
+      return {
+        porEstado: resumen.porEstado, total: resumen.total,
+        items: lista.items.map((x) => ({
+          consecutivo: x.consecutivo, estado: x.estado, fechaOperativa: x.fechaOperativa, turno: nombreTurno[x.turnoId] ?? "",
+          codigo: x.producto?.codigo, producto: x.producto?.descripcion, cajas: x.cantidadCajas, estibas: x.descripcionEstibas,
+          extraoficial: !!x.extraoficial, motivoRechazo: x.motivoUltimoRechazo ?? null,
+        })),
+      };
+    },
+  },
+  inventario: {
+    seccion: "mq.inventario", cuenta: "TABLEROS",
+    leer: async (pedir, r) => {
+      const [ex, al] = await Promise.all([
+        pedir("/inventario/existencias", {}),
+        pedir("/inventario/alertas", { fecha: r.hasta }).catch((e) => ({ alertas: [], error: e.message })),
+      ]);
+      return {
+        consultadoEn: ex.consultadoEn, avisos: ex.avisos ?? [],
+        existencias: (ex.existencias ?? []).map(({ codigo, nombre, unidad, clase, cantidad, disponible, agotado, diasEnBodegaMax }) =>
+          ({ codigo, nombre, unidad, clase, cantidad, disponible, agotado, diasEnBodegaMax })),
+        alertas: al.alertas ?? [], alertasError: al.error ?? null,
+      };
+    },
+  },
+};
+
+/* ---------- errores ---------- */
+class Falla extends Error {
+  constructor(estado, codigo, mensaje) { super(mensaje); this.estado = estado; this.codigo = codigo; }
+}
+
+const json = (cuerpo, estado = 200) =>
+  new Response(JSON.stringify(cuerpo), { status: estado, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+
+/* ---------- quién pide ---------- */
+async function perfilDe(autorizacion) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/kiosko_perfil`, {
+    method: "POST",
+    headers: { apikey: SUPABASE_CLAVE, Authorization: autorizacion, "Content-Type": "application/json" },
+    body: "{}", signal: AbortSignal.timeout(8000),
+  }).catch(() => { throw new Falla(502, "SIN_SUPABASE", "No hay conexión con el servicio de usuarios."); });
+  if (r.status === 401 || r.status === 403) throw new Falla(401, "SESION", "La sesión venció. Inicie sesión de nuevo.");
+  if (!r.ok) throw new Falla(502, "SIN_SUPABASE", "El servicio de usuarios no respondió.");
+  const perfil = await r.json();
+  if (!perfil) throw new Falla(403, "SIN_VISION", "Su usuario no tiene visión en el kiosko.");
+  return perfil;
+}
+
+/* ---------- sesión con Maquila ---------- */
+const sesiones = new Map(); // cuenta → Promise<token>
+const ultimoFallo = new Map(); // cuenta → { en, falla }
+
+function credenciales(cuenta) {
+  const e = process.env;
+  if (cuenta === "REMISIONES" && e.MQ_REM_DOCUMENTO && e.MQ_REM_CLAVE) return { llave: "REMISIONES", documento: e.MQ_REM_DOCUMENTO, clave: e.MQ_REM_CLAVE };
+  if (e.MQ_DOCUMENTO && e.MQ_CLAVE) return { llave: "TABLEROS", documento: e.MQ_DOCUMENTO, clave: e.MQ_CLAVE };
+  throw new Falla(503, "MQ_SIN_CONFIGURAR", "Maquila todavía no está conectada al kiosko.");
+}
+
+const base = () => {
+  const u = (process.env.MQ_API_URL ?? "").trim().replace(/\/+$/, "");
+  if (!u) throw new Falla(503, "MQ_SIN_CONFIGURAR", "Maquila todavía no está conectada al kiosko.");
+  return `${u}/api`;
+};
+
+async function iniciar({ llave, documento, clave }) {
+  const previo = ultimoFallo.get(llave);
+  if (previo && Date.now() - previo.en < ESPERA_TRAS_FALLO_MS) throw previo.falla;
+  let r;
+  try {
+    r = await fetch(`${base()}/auth/login`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ documento, contrasena: clave }), signal: AbortSignal.timeout(9000),
+    });
+  } catch (e) {
+    if (e instanceof Falla) throw e;
+    throw new Falla(502, "MQ_SIN_CONEXION", "Maquila no responde en este momento.");
+  }
+  const cuerpo = r.ok ? await r.json().catch(() => null) : null;
+  const token = cuerpo?.token;
+  if (!token) {
+    const falla = new Falla(502, "MQ_ACCESO", `Maquila no aceptó la cuenta del kiosko (${r.status}).`);
+    ultimoFallo.set(llave, { en: Date.now(), falla });
+    throw falla;
+  }
+  ultimoFallo.delete(llave);
+  return token;
+}
+
+function tokenDe(cred) {
+  if (!sesiones.has(cred.llave)) {
+    const p = iniciar(cred);
+    sesiones.set(cred.llave, p);
+    p.catch(() => { if (sesiones.get(cred.llave) === p) sesiones.delete(cred.llave); });
+  }
+  return sesiones.get(cred.llave);
+}
+
+function cliente(cuenta) {
+  const cred = credenciales(cuenta);
+  return async function pedir(ruta, parametros, reintento = false) {
+    const promesa = tokenDe(cred);
+    const token = await promesa;
+    const q = new URLSearchParams(parametros).toString();
+    let r;
+    try {
+      r = await fetch(`${base()}${ruta}${q ? `?${q}` : ""}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000) });
+    } catch (e) {
+      if (e instanceof Falla) throw e;
+      throw new Falla(502, "MQ_SIN_CONEXION", "Maquila no responde en este momento.");
+    }
+    if (r.status === 401 && !reintento) {
+      if (sesiones.get(cred.llave) === promesa) sesiones.delete(cred.llave);
+      return pedir(ruta, parametros, true);
+    }
+    if (r.status === 403) throw new Falla(502, "MQ_PERMISO", "La cuenta del kiosko en Maquila no tiene permiso para esta información.");
+    if (!r.ok) {
+      const c = await r.json().catch(() => ({}));
+      throw new Falla(502, "MQ_ERROR", c.mensaje || (Array.isArray(c.message) ? c.message.join(". ") : c.message) || `Maquila respondió ${r.status}.`);
+    }
+    return r.json();
+  };
+}
+
+/* ---------- fechas ---------- */
+const fechaValida = (t) => /^\d{4}-\d{2}-\d{2}$/.test(t ?? "") && !Number.isNaN(Date.parse(t)) && new Date(t).toISOString().slice(0, 10) === t;
+
+function rango(url) {
+  const desde = url.searchParams.get("desde"), hasta = url.searchParams.get("hasta");
+  if (!fechaValida(desde) || !fechaValida(hasta)) throw new Falla(400, "FECHA", "Las fechas no son válidas.");
+  const dias = (Date.parse(hasta) - Date.parse(desde)) / 86_400_000 + 1;
+  if (dias < 1 || dias > DIAS_MAXIMO) throw new Falla(400, "FECHA", `El periodo debe tener entre 1 y ${DIAS_MAXIMO} días.`);
+  return { desde, hasta };
+}
+
+/* ---------- entrada ---------- */
+const copias = new Map();
+
+export default async function maquila(peticion) {
+  try {
+    if (peticion.method !== "GET") throw new Falla(405, "METODO", "Solo lectura.");
+    const url = new URL(peticion.url);
+    const nombre = url.pathname.split("/").filter(Boolean).pop();
+    const recurso = Object.hasOwn(RECURSOS, nombre) ? RECURSOS[nombre] : null;
+    if (!recurso) throw new Falla(404, "NO_EXISTE", "Información desconocida.");
+    const autorizacion = peticion.headers.get("authorization") ?? "";
+    if (!/^Bearer \S+$/.test(autorizacion)) throw new Falla(401, "SESION", "Inicie sesión.");
+
+    // El permiso se revisa SIEMPRE, también cuando el dato sale de la copia.
+    const perfil = await perfilDe(autorizacion);
+    if (!perfil.secciones?.includes(recurso.seccion)) throw new Falla(403, "SIN_VISION", "Su usuario no tiene visión de esta información.");
+
+    const r = rango(url);
+    const llave = `${nombre}|${r.desde}|${r.hasta}`;
+    const copia = copias.get(llave);
+    if (copia && Date.now() - copia.en < COPIA_MS) return json(await copia.datos);
+
+    const datos = recurso.leer(cliente(recurso.cuenta), r);
+    if (copias.size > 200) copias.clear();
+    copias.set(llave, { en: Date.now(), datos });
+    datos.catch(() => copias.delete(llave));
+    return json(await datos);
+  } catch (e) {
+    if (e instanceof Falla) return json({ codigo: e.codigo, mensaje: e.message }, e.estado);
+    console.error("maquila:", e?.message);
+    return json({ codigo: "ERROR", mensaje: "No fue posible leer la información de Maquila." }, 500);
+  }
+}
+
+export const config = { path: "/api/maquila/:recurso" };

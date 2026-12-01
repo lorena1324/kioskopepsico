@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { delPeriodo, desfaseCita, diaOperativo, metaMuelle, muelles, nivel, resumenCitas, tiempos } from "../public/js/calculo.js";
+import { cumpleMeta, delPeriodo, desfaseCita, diaOperativo, metaMuelle, muelles, nivel, operativos, promedioLugar, resumenCitas, tiempos } from "../public/js/calculo.js";
 import { celdaCsv, e } from "../public/js/ui.js";
 import maquila from "../netlify/functions/maquila.mjs";
 
@@ -13,9 +13,8 @@ test("cita: cruce de medianoche, sin cita y cita cancelada que no llegó", () =>
   assert.equal(desfaseCita({ programado: true, horaProgramacion: "2026-11-30T23:50", horaEntrada: "2026-11-30T00:10" }), 20);
   assert.equal(desfaseCita({ programado: false, horaEntrada: "2026-11-30T08:00" }), null);
   const cancelada = { programado: true, cancelado: true, horaProgramacion: "2026-11-30T08:00", horaEntrada: "2026-11-30T08:00" };
-  assert.equal(desfaseCita(cancelada), null);
-  const r = resumenCitas([cancelada, { programado: true, horaProgramacion: "2026-11-30T08:00", horaEntrada: "2026-11-30T08:10" }]);
-  assert.equal(r.enHora, 100);
+  const r = resumenCitas(operativos([cancelada, { programado: true, horaProgramacion: "2026-11-30T08:00", horaEntrada: "2026-11-30T08:11" }]));
+  assert.deepEqual([r.total, r.enHora], [1, 0]);
 });
 
 test("tiempos en patio y muelle salen del historial", () => {
@@ -24,6 +23,15 @@ test("tiempos en patio y muelle salen del historial", () => {
     { fecha: "2026-11-30T08:30", tipo: "ubicacion", ubicacion: "Muelle 2 - A" },
     { fecha: "2026-11-30T10:00", tipo: "salida" }] };
   assert.deepEqual(tiempos(v), { patio: 30, muelle: 90 });
+});
+
+test("el promedio no cuenta a quien no pasó por el lugar, y lo cancelado no mide", () => {
+  const v = (u, min, extra) => ({ horaSalida: "x", historial: [{ fecha: "2026-11-30T08:00", tipo: "entrada", ubicacion: u }, { fecha: `2026-11-30T08:${min}`, tipo: "salida" }], ...extra });
+  const l = [v("Patio", 20), v("Muelle 1", 40), v("Patio", 30), v("Patio", 59, { cancelado: true }), { ...v("Patio", 50), horaSalida: null }];
+  assert.deepEqual(promedioLugar(operativos(l), "patio"), { promedio: 25, n: 2 });
+  assert.equal(promedioLugar([], "muelle").promedio, null);
+  const config = { tipologias: [{ id: "x", tiempos: { Cargue: { meta: 40 } } }] };
+  assert.deepEqual(cumpleMeta([v("Muelle 1", 40, { tipologia: "x", tipo: "Cargue" }), v("Muelle 1", 41, { tipologia: "x", tipo: "Cargue" })], config), { conMeta: 2, enMeta: 1, pct: 50 });
 });
 
 test("meta de muelle: paletizado, Ambos = suma y sin meta no alerta", () => {

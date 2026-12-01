@@ -57,7 +57,8 @@ Quitar "Puede entrar" le cierra el kiosko de inmediato. No cambia su acceso a RE
 - El día va de 6:00 a 6:00, igual que en las dos aplicaciones.
 - Cumplimiento, averías, remisiones e inventario los calcula Maquila. El kiosko solo los muestra.
 - Las cifras de **Vehículos** y **Citas y tiempos** cuentan solo el canal 3PD. Los que quedaron sin canal se avisan aparte y se pueden filtrar. El tablero **Muelles y patio** muestra los 3PD y los sin canal, y marca como ocupado el muelle de un vehículo de Maquila.
-- Cita en hora: 10 minutos antes o después. Una cita cancelada que no llegó no cuenta como llegada.
+- Cita en hora: 10 minutos antes o después. Lo cancelado no entra en ninguna cifra de desempeño.
+- Las fórmulas de 3PD son las mismas de las estadísticas de RECEPCION-INLO: los promedios cuentan solo visitas terminadas que pasaron por patio o por muelle. Para comparar, filtre allá el canal 3PD y las mismas fechas.
 - No se muestran conductor, cédula, operarios ni cobros.
 
 ## En el equipo

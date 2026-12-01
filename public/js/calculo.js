@@ -30,7 +30,7 @@ export const TRAMOS = [
 export const noLlego = (v) => !!v.cancelado && !v.llegoCancelado;
 
 export function desfaseCita(v) {
-  if (!v.programado || noLlego(v)) return null;
+  if (!v.programado) return null;
   const cita = aFecha(v.horaProgramacion), llegada = aFecha(v.horaEntrada);
   if (!cita || !llegada) return null;
   let min = (llegada - cita) / 60000;
@@ -52,7 +52,7 @@ export function resumenCitas(lista) {
     const t = tramoCita(v);
     if (t) { n[t]++; total++; }
   }
-  return { total, sinCita: lista.length - total, enHora: total ? (n["en-hora"] / total) * 100 : null, tramos: TRAMOS.map((t) => ({ ...t, n: n[t.clave] })) };
+  return { total, sinCita: lista.length - total, enHora: total ? Math.round((n["en-hora"] / total) * 100) : null, tramos: TRAMOS.map((t) => ({ ...t, n: n[t.clave] })) };
 }
 
 const lugarDe = (u) => ((u || "").startsWith("Patio") ? "patio" : (u || "").startsWith("Muelle") ? "muelle" : null);
@@ -122,6 +122,33 @@ export function muelles(datos) {
 }
 
 export const promedio = (lista) => (lista.length ? lista.reduce((a, b) => a + b, 0) / lista.length : null);
+
+/* Lo cancelado no operó: no entra a ninguna cifra de desempeño (igual que RECEPCION-INLO). */
+export const operativos = (lista) => lista.filter((v) => !v.cancelado);
+
+/* promedioMinutos() de RECEPCION-INLO: solo visitas terminadas que SÍ pasaron por ahí; un cero no es "salió al instante". */
+export function promedioLugar(lista, lugar) {
+  const min = [];
+  for (const v of lista) {
+    if (!v.horaSalida) continue;
+    const m = tiempos(v)[lugar];
+    if (m > 0) min.push(m);
+  }
+  return { promedio: min.length ? Math.round(promedio(min)) : null, n: min.length };
+}
+
+/* Cumplimiento de la meta de muelle, vehículo por vehículo. */
+export function cumpleMeta(lista, config) {
+  const con = lista.filter((v) => v.horaSalida && metaMuelle(v, config));
+  const en = con.filter((v) => tiempos(v).muelle <= metaMuelle(v, config)).length;
+  return { conMeta: con.length, enMeta: en, pct: con.length ? Math.round((en / con.length) * 100) : null };
+}
+
+/* El nombre vigente manda; la copia del registro es el respaldo. */
+export function nombreTipologia(v, config) {
+  if (!v.tipologia) return "";
+  return (config?.tipologias || []).find((t) => t.id === v.tipologia)?.nombre || v.tipologiaNombre || "";
+}
 
 /* Los que entraron en el periodo: la lista trae además los activos que entraron antes. */
 export function delPeriodo(datos) {

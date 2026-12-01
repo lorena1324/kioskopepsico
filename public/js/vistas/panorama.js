@@ -1,7 +1,7 @@
 import { e, num, pct, dur, estado, semaforo, textoSemaforo } from "../ui.js";
 import { avance } from "../graficas.js";
 import { juntar, ESTADOS } from "./maquila.js";
-import { delPeriodo, enMuelle, enPatio, muelles, noLlego, promedio, resumenCitas, situacion, tiempos } from "../calculo.js";
+import { delPeriodo, enMuelle, enPatio, muelles, operativos, promedioLugar, resumenCitas, situacion } from "../calculo.js";
 
 const fila = (seccion, titulo, cuerpo) => `<a class="fila" href="#/${seccion}"><h3>${e(titulo)}</h3>${cuerpo}</a>`;
 const sin = (error) => `<p class="sin">${e(error.message)}</p>`;
@@ -14,7 +14,7 @@ const FILAS_MQ = {
     <p>Máximo ${e(pct(a.maximoPorcentaje))}${a.porCausal[0] ? `. Causal principal: ${e(a.porCausal[0].nombre)}` : ""}</p>`),
   "mq.remisiones": ({ r }) => (r.error ? sin(r.error) : `<div class="pares">${Object.entries(ESTADOS).filter(([k]) => r.porEstado[k]).map(([k, [, n]]) => par(k === "EN_RECTIFICACION" ? "en rectificación" : (n[0].toLowerCase() + n.slice(1)).replace(/^(\S+)/, r.porEstado[k] === 1 ? "$1" : "$1s"), num(r.porEstado[k]))).join("") || "<p>No hay remisiones en el periodo.</p>"}</div>`),
   "mq.inventario": ({ i }) => (i.error ? sin(i.error) : `<div class="pares">${par("materiales agotados", num(i.existencias.filter((m) => m.agotado).length))}${par("alertas críticas", i.alertasError ? "Sin dato" : num(i.alertas.filter((x) => x.gravedad === "CRITICA").length))}</div>`),
-  "mq.vehiculos": ({ vm }) => (vm.error ? sin(vm.error) : `<div class="pares">${par("en muelle", num(vm.vehiculos.filter(enMuelle).length))}${par("en patio", num(vm.vehiculos.filter(enPatio).length))}${par("llegaron", num(delPeriodo(vm).filter((v) => !noLlego(v)).length))}</div>`),
+  "mq.vehiculos": ({ vm }) => (vm.error ? sin(vm.error) : `<div class="pares">${par("en muelle", num(vm.vehiculos.filter(enMuelle).length))}${par("en patio", num(vm.vehiculos.filter(enPatio).length))}${par("entradas", num(operativos(delPeriodo(vm)).length))}</div>`),
 };
 
 function tira(d) {
@@ -34,12 +34,12 @@ const FILAS_3PD = {
   "3pd.vehiculos": ({ v }) => {
     if (v.error) return sin(v.error);
     const l = delPeriodo(v).filter((x) => x.canal === "3PD");
-    return `<div class="pares">${par("llegaron", num(l.filter((x) => !noLlego(x)).length))}${par("ya salieron", num(l.filter((x) => x.horaSalida && !x.cancelado).length))}${par("cancelados", num(l.filter((x) => x.cancelado).length))}</div>`;
+    return `<div class="pares">${par("entradas", num(operativos(l).length))}${par("ya salieron", num(l.filter((x) => x.horaSalida && !x.cancelado).length))}${par("cancelados", num(l.filter((x) => x.cancelado).length))}</div>`;
   },
   "3pd.tiempos": ({ v }) => {
     if (v.error) return sin(v.error);
-    const l = delPeriodo(v).filter((x) => x.canal === "3PD" && !noLlego(x)), c = resumenCitas(l), s = l.filter((x) => x.horaSalida && !x.cancelado);
-    return `<div class="dato"><strong>${e(pct(c.enHora))}</strong><span>a la hora de su cita</span></div><p>Promedio en patio ${e(dur(promedio(s.map((x) => tiempos(x).patio))))}, en muelle ${e(dur(promedio(s.map((x) => tiempos(x).muelle))))}</p>`;
+    const l = operativos(delPeriodo(v)).filter((x) => x.canal === "3PD"), c = resumenCitas(l);
+    return `<div class="dato"><strong>${e(pct(c.enHora))}</strong><span>a la hora de su cita</span></div><p>Promedio en patio ${e(dur(promedioLugar(l, "patio").promedio))}, en muelle ${e(dur(promedioLugar(l, "muelle").promedio))}</p>`;
   },
 };
 

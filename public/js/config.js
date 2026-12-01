@@ -4,12 +4,15 @@
 export const SUPABASE_URL = "https://kihpfbxgdjnwkhsobpez.supabase.co";
 export const SUPABASE_CLAVE = "sb_publishable_zSUQYGfgS74jbb1JfcBbkg_Q2BkgsIH";
 
+/* `permiso`: la vista usa la visión de otra sección; no se asigna aparte. */
 export const SECCIONES = {
+  "mq.capacidad": { grupo: "mq", nombre: "Capacidad", detalle: "Capacidad, programado y realizado", permiso: "mq.cumplimiento" },
   "mq.cumplimiento": { grupo: "mq", nombre: "Cumplimiento", detalle: "Producción contra lo programado" },
   "mq.averias": { grupo: "mq", nombre: "Averías", detalle: "Porcentaje, causales y materiales" },
   "mq.remisiones": { grupo: "mq", nombre: "Remisiones", detalle: "Estado de cada remisión" },
   "mq.inventario": { grupo: "mq", nombre: "Inventario", detalle: "Existencias y alertas" },
   "mq.vehiculos": { grupo: "mq", nombre: "Vehículos MQ", detalle: "Vehículos del canal Maquila" },
+  "3pd.capacidad": { grupo: "3pd", nombre: "Capacidad", detalle: "Capacidad, despachos e inconvenientes", permiso: "3pd.vehiculos" },
   "3pd.muelles": { grupo: "3pd", nombre: "Muelles y patio", detalle: "Qué está pasando ahora" },
   "3pd.vehiculos": { grupo: "3pd", nombre: "Vehículos", detalle: "Listado del periodo" },
   "3pd.tiempos": { grupo: "3pd", nombre: "Citas y tiempos", detalle: "Puntualidad y permanencia" },
@@ -17,13 +20,15 @@ export const SECCIONES = {
 
 export const GRUPOS = { mq: { nombre: "Maquila" }, "3pd": { nombre: "3PD" } };
 
-const delGrupo = (g) => Object.keys(SECCIONES).filter((s) => SECCIONES[s].grupo === g);
+/* Las que se asignan a cada persona (las mismas de supabase/kiosko.sql). */
+export const ASIGNABLES = Object.keys(SECCIONES).filter((s) => !SECCIONES[s].permiso);
+const delGrupo = (g) => ASIGNABLES.filter((s) => SECCIONES[s].grupo === g);
 
 /* Lo que trae cada rol de entrada; el administrador lo ajusta por persona. */
 export const ROLES = {
-  administrador: { nombre: "Administrador", secciones: Object.keys(SECCIONES) },
-  gerencia: { nombre: "Gerencia", secciones: Object.keys(SECCIONES) },
-  pepsico: { nombre: "PepsiCo", secciones: Object.keys(SECCIONES).filter((s) => s !== "mq.inventario") },
+  administrador: { nombre: "Administrador", secciones: ASIGNABLES },
+  gerencia: { nombre: "Gerencia", secciones: ASIGNABLES },
+  pepsico: { nombre: "PepsiCo", secciones: ASIGNABLES.filter((s) => s !== "mq.inventario") },
   maquila: { nombre: "Maquila", secciones: delGrupo("mq") },
   "3pd": { nombre: "3PD", secciones: delGrupo("3pd") },
 };

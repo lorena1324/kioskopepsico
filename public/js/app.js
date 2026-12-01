@@ -5,11 +5,12 @@ import { activarDetalle } from "./graficas.js";
 import { olvidarCopias, panorama } from "./vistas/inicio.js";
 import { vistasMaquila } from "./vistas/maquila.js";
 import { vistasVehiculos } from "./vistas/vehiculos.js";
+import { olvidarMeses, vistasCapacidad } from "./vistas/capacidad.js";
 import { usuarios } from "./vistas/usuarios.js";
 
 const REFRESCO_MS = 60_000, ROTACION_MS = 20_000, DIAS_MAXIMO = 93;
 const $ = (id) => document.getElementById(id);
-const VISTAS = { panorama, usuarios, ...vistasMaquila, ...vistasVehiculos };
+const VISTAS = { panorama, usuarios, ...vistasMaquila, ...vistasVehiculos, ...vistasCapacidad };
 
 /* Datos de ejemplo: solo existen en el servidor local (npm run dev), nunca en el sitio publicado. */
 const ejemplo = location.hostname === "localhost" && new URLSearchParams(location.search).has("ejemplo");
@@ -21,7 +22,7 @@ let turno = 0, ultimaBuena = null, rotacion = null;
 /* ---------- sesión ---------- */
 function mostrarLogin(mensaje = "") {
   perfil = null; datos = null; filtros = {}; turno++;
-  olvidarCopias();
+  olvidarCopias(); olvidarMeses();
   $("dialogo").close(); $("menu").open = false;
   rotar(false);
   $("vista").innerHTML = "";
@@ -32,7 +33,7 @@ function mostrarLogin(mensaje = "") {
 }
 
 function mostrarKiosko(p) {
-  olvidarCopias();
+  olvidarCopias(); olvidarMeses();
   perfil = p;
   $("login").hidden = true; $("kiosko").hidden = false;
   $("u-nombre").textContent = p.nombre || "Usuario";
@@ -88,7 +89,7 @@ $("periodo").addEventListener("submit", (ev) => ev.preventDefault());
 
 /* ---------- navegación ---------- */
 const grupoDe = (v) => SECCIONES[v]?.grupo || v;
-const puede = (v) => v === "panorama" || (v === "usuarios" ? perfil.rol === "administrador" : perfil.secciones.includes(v));
+const puede = (v) => v === "panorama" || (v === "usuarios" ? perfil.rol === "administrador" : perfil.secciones.includes(SECCIONES[v]?.permiso || v));
 const permitidas = () => Object.keys(SECCIONES).filter(puede);
 
 function navegar() {

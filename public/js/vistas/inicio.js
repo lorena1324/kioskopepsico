@@ -3,8 +3,9 @@ import { e, num, pct, dur, fecha, fechaHora, estado, tabla, vacio } from "../ui.
 import { anillo, lineas } from "../graficas.js";
 import { icono } from "../iconos.js";
 import { juntar } from "./maquila.js";
-import { detalleMuelle, situacionTexto } from "./vehiculos.js";
+import { detalleMuelle, dialogoJ3, situacionTexto } from "./vehiculos.js";
 import { diaOperativo, enMuelle, muelles, nombreTipologia, resumenCitas, situacion, sumarDias, tiempos } from "../calculo.js";
+import { ocupacionJ3, ocupacionMuelles } from "../capacidad.js";
 import { cambio, cumplimientoGeneral, estadoMaquila, evolucion, novedades, patioGeneral, rangoPrevio, vehiculosDe } from "../resumen.js";
 
 const hay = (x) => x && !x.error;
@@ -65,6 +66,8 @@ function tendencia(n, { unidad = " %", mejor = "subir", neutro = false } = {}) {
 const kpi = (clave, ic, titulo, valor, extra = "", clase = "") =>
   `<button type="button" class="kpi ${clase}" data-dialogo="${clave}">${icono(ic)}<span class="kpi-t">${e(titulo)}</span><span class="kpi-v"><b>${e(valor)}</b>${extra}</span></button>`;
 
+const kpiJ3 = (j) => kpi("j3", "bodega", "Ocupación J3 ahora", pct(Math.round(j.pct)), `<small>${num(j.ocupados)} de ${num(j.total)} muelles</small><i class="barrita azul"><i style="width:${j.pct}%"></i></i>`);
+
 const renglon = (seccion, ic, titulo, valor, extra = "", nota = "") =>
   `<a class="renglon" href="#/${seccion}">${icono(ic)}<span>${e(titulo)}${nota ? `<small>${e(nota)}</small>` : ""}</span><b>${e(valor)}</b>${extra}</a>`;
 
@@ -78,14 +81,14 @@ function insignia(avisos, activa, incompleta) {
 }
 
 function cabeza(grupo, ic, nombre, sub, secciones, perfil, x) {
-  const destino = secciones.find((s) => perfil.secciones.includes(s)), op = x.ops.find((o) => o.grupo === grupo);
+  const destino = perfil.secciones.includes(grupo === "mq" ? "mq.cumplimiento" : "3pd.vehiculos") ? `${grupo}.capacidad` : secciones.find((s) => perfil.secciones.includes(s)), op = x.ops.find((o) => o.grupo === grupo);
   return `<header>${icono(ic)}<div><h2>${nombre}</h2><p>${sub}</p></div>${insignia(x.avisos.filter((a) => a.grupo === grupo), op?.activa, x.incompletas.includes(grupo))}<a class="ver-mas" href="#/${destino}">Ver detalle</a></header>`;
 }
 
 function tarjetaMaquila(d, x, perfil) {
   const r = [], antes = hay(d.cAntes) ? d.cAntes : null;
   const errores = [...new Set([d.c, d.a, d.r, d.i].filter((y) => y?.error).map((y) => y.error.message))];
-  if (hay(d.c)) r.push(renglon("mq.cumplimiento", "caja", "Producción", num(d.c.mfr.fabricadoCajas), tendencia(antes && cambio(d.c.mfr.fabricadoCajas, antes.mfr.fabricadoCajas)), `cajas${d.c.kilos ? `, ${num(d.c.kilos)} kg` : ""}`));
+  if (hay(d.c)) r.push(renglon("mq.cumplimiento", "caja", "Producción", num(d.c.mfr.fabricadoCajas), tendencia(antes && cambio(d.c.mfr.fabricadoCajas, antes.mfr.fabricadoCajas)), `de ${num(d.c.mfr.programadoCajas)} cajas${d.c.kilos ? `, ${num(d.c.kilos)} kg` : ""}`));
   if (hay(d.a)) r.push(renglon("mq.averias", "alerta", "Averías", pct(d.a.total.porcentaje), tendencia(hay(d.aAntes) ? cambio(d.a.total.porcentaje, d.aAntes.total.porcentaje) : null, { mejor: "bajar" }), `máximo ${pct(d.a.maximoPorcentaje)}`));
   if (hay(d.r)) r.push(renglon("mq.remisiones", "remision", "Remisiones", num(d.r.total), tendencia(hay(d.rAntes) ? cambio(d.r.total, d.rAntes.total) : null, { neutro: true }), `${num((d.r.porEstado.APROBADA || 0) + (d.r.porEstado.VALIDADA || 0))} aprobadas`));
   if (hay(d.i)) {
@@ -108,7 +111,7 @@ function tarjeta3pd(d, x, perfil) {
     return `<button type="button" class="dock ${v ? `ocupado ${s.nivel}` : otro ? "otro" : "libre"}" data-dialogo="muelle:${e(n)}" data-tip="${e(texto)}" aria-label="${e(texto)}"><b>${e(n)}</b><i></i></button>`;
   }).join("");
   const aro = ve("3pd.tiempos") ? `<a class="aro" href="#/3pd.tiempos">${anillo(x.v3.meta.pct, "Meta de muelle")}<small>${x.v3.meta.conMeta ? `${num(x.v3.meta.enMeta)} de ${num(x.v3.meta.conMeta)} a tiempo` : "Sin salidas con meta"}</small></a>` : "";
-  const sub = ve("3pd.muelles") ? `<div class="subtarjeta"><h3>${icono("bodega")}Muelles y patio</h3><div class="docks">${docks}</div><a class="duo" href="#/3pd.muelles"><span><small>En muelle</small><b>${num(ocupan)}</b></span><span><small>En patio</small><b>${num(activos.length - ocupan)}</b></span></a></div>` : "";
+  const sub = ve("3pd.muelles") ? `<div class="subtarjeta"><h3>${icono("bodega")}Muelles y patio<small class="derecho">Ocupación del periodo ${e(pct(Math.round(ocupacionMuelles(d.v, hay(d.vm) ? d.vm.vehiculos : []).general || 0)))}</small></h3><div class="docks">${docks}</div><a class="duo" href="#/3pd.muelles"><span><small>En muelle</small><b>${num(ocupan)}</b></span><span><small>En patio</small><b>${num(activos.length - ocupan)}</b></span></a></div>` : "";
   const trio = ve("3pd.vehiculos") ? `<a class="trio" href="#/3pd.vehiculos">${icono("camion")}<span><b>${num(x.v3.entradas)}</b><small>Entraron</small></span><span><b>${num(x.v3.salidas)}</b><small>Salieron</small></span><span><b>${num(x.v3.cancelados)}</b><small>Cancelados</small></span></a>` : "";
   const citas = ve("3pd.tiempos") ? `<a class="citas" href="#/3pd.tiempos">${icono("calendario")}<span><b>${e(pct(c.enHora))}</b><small>a la hora de su cita</small></span>${anillo(c.enHora, "", true)}</a>` : "";
   return `<section class="op" data-grupo="3pd">${encabezado}<div class="op-cuerpo">${aro}<div class="lado-3pd">${sub}<div class="pie-op">${trio}${citas}</div></div></div></section>`;
@@ -133,6 +136,7 @@ function pintar(d, { perfil, rango, filtros }) {
       ${x.ops.length ? kpi("operaciones", "bodega", "Operaciones activas", num(activas.length), `<small>${e(activas.map((o) => o.nombre).join(" + ") || "Ninguna")}</small>`) : ""}
       ${kpi("alertas", "alerta", "Alertas activas", num(x.avisos.length), `<small>${x.avisos.length ? "Ver cuáles" : "Nada pendiente"}</small>`, x.avisos.length ? "naranja" : "")}
       ${kpi("general", "check", "Cumplimiento general", g === null ? "Sin dato" : pct(Math.round(g)), g === null ? "" : x.general.partes.length === 1 && x.incompletas.length ? `<small>Solo ${x.general.partes[0].nombre}</small>` : `<i class="barrita"><i style="width:${Math.min(100, g)}%"></i></i>`, "verde")}
+      ${hay(d.v) && perfil.secciones.includes("3pd.muelles") ? kpiJ3(ocupacionJ3(d.v)) : ""}
       ${x.patio ? kpi("patio", "reloj", "Tiempo promedio en patio", dur(x.patio.promedio), tendencia(x.patio.diferencia, { unidad: " min", mejor: "bajar" })) : ""}
     </div>
     <div class="ops">${ve("mq.") ? tarjetaMaquila(d, x, perfil) : ""}${ve("3pd.") ? tarjeta3pd(d, x, perfil) : ""}</div>
@@ -151,6 +155,7 @@ const tablaVehiculos = (filas, siVacia) => tabla([
 ], filas, siVacia);
 
 function dialogo(clave, d, { rango, perfil }) {
+  if (clave === "j3") return hay(d.v) ? dialogoJ3(d.v) : null;
   if (clave.startsWith("muelle:")) return hay(d.v) ? detalleMuelle(d.v, clave.slice(7), "3pd") : null;
   const x = armar(d, rango);
   const filas = [...(x.v3 ? x.v3.lista.map((v) => ({ v, grupo: "3PD", config: d.v.config })) : []), ...(x.vm ? x.vm.lista.map((v) => ({ v, grupo: "Maquila", config: d.vm.config })) : [])];

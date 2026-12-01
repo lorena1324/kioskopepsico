@@ -134,6 +134,7 @@ begin
             'muelles', coalesce(conf -> 'muelles', '0'::jsonb),
             'primerMuelle', coalesce(conf -> 'primerMuelle', '1'::jsonb),
             'limitePatio', coalesce(conf -> 'limitePatio', '120'::jsonb),
+            'capacidadDiaria', coalesce(conf -> 'capacidadDiaria', '0'::jsonb),
             'tipologias', coalesce((
                 select jsonb_agg(jsonb_build_object('id', t -> 'id', 'nombre', t -> 'nombre', 'tiempos', t -> 'tiempos'))
                 from jsonb_array_elements(case when jsonb_typeof(conf -> 'tipologias') = 'array'
@@ -169,6 +170,7 @@ begin
                 'sinCabezote', v.datos -> 'sinCabezote',
                 'cancelado', v.datos -> 'cancelado',
                 'llegoCancelado', v.datos -> 'cancelacion' -> 'llego',
+                'motivoCancelacion', v.datos -> 'cancelacion' -> 'motivo',
                 -- Del historial sale el tiempo en patio y en muelle: sin operarios ni textos.
                 'historial', coalesce((
                     select jsonb_agg(jsonb_build_object('fecha', h -> 'fecha', 'tipo', h -> 'tipo', 'ubicacion', h -> 'ubicacion'))

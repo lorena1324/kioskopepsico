@@ -18,7 +18,7 @@ function vehiculo(i, canal, hace, { muelle, salio, cita = 5, cancelado, placa = 
     id: `${canal}${i}`, placa, canal, horaEntrada: entrada, horaSalida: salio ? local(salio) : null, programado: cita !== null,
     horaProgramacion: cita === null ? "" : local(hace + cita), ubicacion: patio ? "Patio" : "Muelle", destino: patio ? "Patio" : `Muelle ${muelle || 3}`, numeroMuelle: patio ? "" : String(muelle || 3),
     tipo: ["Cargue", "Descargue", "Ambos"][i % 3], tipologia: tip[0], tipologiaNombre: tip[1], modalidad: i % 2 ? "Paletizado" : "Arrumado", avanceTipo: i % 3 === 2 ? "Descargue" : null, avance: salio ? 100 : muelle ? 35 + i * 9 : 0,
-    cancelado: !!cancelado, llegoCancelado: false,
+    cancelado: !!cancelado, llegoCancelado: false, motivoCancelacion: cancelado ? "El proveedor no envió el vehículo" : null,
     historial: [{ fecha: entrada, tipo: "entrada", ubicacion: "Patio" }, ...(patio ? [] : [{ fecha: sube, tipo: "ubicacion", ubicacion: `Muelle ${muelle || 3}` }]), ...(salio ? [{ fecha: local(salio), tipo: "salida" }] : [])],
   };
 }
@@ -52,6 +52,11 @@ const MAQUILA = {
       porTurno: [parte("Turno 1", 0.4, 0.97), parte("Turno 2", 0.35, 0.93), parte("Turno 3", 0.25, 0.81)], porArmado: [parte("Surtido", 0.45, 0.96), parte("Oferta", 0.3, 0.91), parte("Reempaque", 0.25, 0.88)],
       motivos: [{ texto: "Falta de producto intermedio", veces: 3 }, { texto: "Ausentismo del grupo", veces: 2 }] };
   },
+  capacidad: (r) => ({ lineasActivas: 6, dias: dias(r).slice(-7).map((d, i) => {
+    const l = ["L1", "L2", "L3", "L4", "MANUAL 1", "REEMPAQUES"].map((nombre, j) => { const horas = Math.round((10 + semilla(i * 5 + j) * 12) * 2) / 2, maximo = Math.round(horas * 62); return { nombre, horas, maximo, programado: Math.round(maximo * 0.85) }; });
+    const p = l.reduce((a, x) => a + x.programado, 0), m = l.reduce((a, x) => a + x.maximo, 0);
+    return { dia: d, lineas: l, turnos: [["Turno 1", 0.4, 0.97], ["Turno 2", 0.35, 0.92], ["Turno 3", 0.25, 0.8]].map(([nombre, a, b]) => ({ nombre, horas: 7.5, maximo: Math.round(m * a), programado: Math.round(p * a), realizado: Math.round(p * a * b) })), personal: { requeridas: 120, cubiertas: 112 } };
+  }) }),
   hora: (r) => ({ fecha: r.hasta, cierre: { objetivoCajas: 3100, realCajas: 2790, cumplimiento: 90, estado: "ATRASADA" }, filas: Array.from({ length: 22 }, (_, i) => ({ hora: `${String((i + 6) % 24).padStart(2, "0")}:00`, metaCajas: [7, 15].includes(i) ? 0 : 230, realCajas: i < 14 ? Math.round(150 + semilla(i) * 110) : 0 })), productos: PROD.map(([codigo, descripcion, meta], i) => ({ codigo, descripcion, meta, real: Math.round(meta * (0.95 - i * 0.12)) })) }),
   averias: (r) => ({ maximoPorcentaje: 1, total: { averiada: 63.5, registros: 14, porcentaje: 1.32, excede: true, unidadesMezcladas: true, porClase: { PI: { averiada: 48, porcentaje: 1 }, INSUMO: { averiada: 15.5, porcentaje: 0.32 } } },
     porDia: dias(r).map((d, i) => ({ fechaOperativa: d, averiada: 60 * semilla(i + 1), porcentaje: 0.4 + semilla(i + 2) * 1.2 })), porCausal: [["Estallado", 30], ["Bajo de aire", 18], ["Sello débil", 15.5]].map(([nombre, averiada]) => ({ nombre, averiada, participacion: (averiada / 63.5) * 100 })),
@@ -78,7 +83,7 @@ export const api = {
   perfil: async () => ({ nombre: `Ejemplo ${ROLES[rol].nombre}`, rol, secciones: ROLES[rol].secciones }),
   salir: async () => { rol = null; },
   async vehiculos(s, r) {
-    return { corte: 6, ...r, config: { muelles: 8, primerMuelle: 1, limitePatio: 120, tipologias: TIPOS.map(([id, nombre]) => ({ id, nombre, tiempos: { Cargue: { meta: META[id], metaPaletizado: 45 }, Descargue: { meta: META[id] } } })) }, muellesOtroCanal: s === "mq" ? ["1", "2", "4", "6"] : ["5"], vehiculos: [...(s === "mq" ? VM : V3), ...historia(s === "mq" ? "MQ" : "3PD", r)] };
+    return { corte: 6, ...r, config: { muelles: 8, primerMuelle: 1, limitePatio: 120, capacidadDiaria: 12, tipologias: TIPOS.map(([id, nombre]) => ({ id, nombre, tiempos: { Cargue: { meta: META[id], metaPaletizado: 45 }, Descargue: { meta: META[id] } } })) }, muellesOtroCanal: s === "mq" ? ["1", "2", "4", "6"] : ["5"], vehiculos: [...(s === "mq" ? VM : V3), ...historia(s === "mq" ? "MQ" : "3PD", r)] };
   },
   async maquila(recurso, r) { if (new URLSearchParams(location.search).get("ejemplo") === "sinmq") throw falla("MQ_SIN_CONFIGURAR", "Maquila todavía no está conectada al kiosko."); return MAQUILA[recurso](r); },
   usuarios: async () => structuredClone(LISTA),

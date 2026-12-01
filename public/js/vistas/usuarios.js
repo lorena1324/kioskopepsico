@@ -2,7 +2,7 @@ import { e, estado, falla, panel } from "../ui.js";
 import { GRUPOS, ROLES, SECCIONES } from "../config.js";
 import { juntar } from "./maquila.js";
 
-const casillas = (u, rol) => Object.entries(GRUPOS).map(([g, { nombre }]) => `<fieldset data-grupo="${g}"><legend>${nombre}</legend>${Object.entries(SECCIONES).filter(([, s]) => s.grupo === g).map(([k, s]) =>
+const casillas = (u, rol) => Object.entries(GRUPOS).map(([g, { nombre }]) => `<fieldset data-grupo="${g}"><legend>${nombre}</legend>${Object.entries(SECCIONES).filter(([, s]) => s.grupo === g && !s.permiso).map(([k, s]) =>
   `<label class="marcar"><input type="checkbox" name="seccion" value="${k}" ${rol === "administrador" || (u.secciones || []).includes(k) ? "checked" : ""} ${rol === "administrador" ? "disabled" : ""}><span>${s.nombre}<small>${s.detalle}</small></span></label>`).join("")}</fieldset>`).join("");
 
 function ficha(u, abierto) {

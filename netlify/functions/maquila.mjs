@@ -36,6 +36,24 @@ const RECURSOS = {
       };
     },
   },
+  // Capacidad por línea y turno: el tablero de cada día, máximo los últimos 7 del periodo.
+  capacidad: {
+    seccion: "mq.cumplimiento", cuenta: "TABLEROS",
+    leer: async (pedir, r) => {
+      const dias = [];
+      for (let t = Date.parse(r.hasta); t >= Date.parse(r.desde) && dias.length < 7; t -= 86_400_000) dias.unshift(new Date(t).toISOString().slice(0, 10));
+      const [lineas, ...tableros] = await Promise.all([pedir("/mfr/lineas", {}), ...dias.map((fecha) => pedir("/mfr/dia", { fecha }))]);
+      return {
+        lineasActivas: lineas.filter((l) => l.activo).length,
+        dias: tableros.map((d, i) => ({
+          dia: dias[i],
+          turnos: (d.turnos ?? []).map((t) => ({ nombre: t.nombre, horas: t.horasTurno ?? 0, maximo: t.maxCajas, programado: t.targetCajas, realizado: t.producidoCajas })),
+          lineas: (d.lineas ?? []).map((l) => ({ nombre: l.nombre, horas: l.horasProgramadas, maximo: l.maxCajas, programado: l.targetCajas })).filter((l) => l.horas > 0),
+          personal: d.personal ? { requeridas: d.personal.requeridasDpp, cubiertas: d.personal.cubiertasDpp } : null,
+        })),
+      };
+    },
+  },
   hora: {
     seccion: "mq.cumplimiento", cuenta: "TABLEROS",
     leer: async (pedir, r) => {

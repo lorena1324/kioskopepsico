@@ -14,12 +14,12 @@ function barra(x, y, w, h, base) {
 }
 
 /* puntos: [{ x, v, ref?, tip, apagada? }]. `ref` pinta la meta de cada columna; `meta`, una sola para todas. */
-export function columnas(puntos, { alto = 250, formato = num, meta = null, nombreV = "", nombreRef = "", aria = "" } = {}) {
-  const W = 900, izq = 62, der = 10, arr = 14, aba = 32, n = puntos.length || 1;
+export function columnas(puntos, { alto = 250, formato = num, meta = null, nombreV = "", nombreRef = "", aria = "", compacta = false } = {}) {
+  const W = compacta ? 560 : 900, izq = compacta ? 76 : 62, der = 10, arr = 14, aba = 32, n = puntos.length || 1;
   const max = techo(Math.max(0, meta ?? 0, ...puntos.map((p) => Math.max(p.v ?? 0, p.ref ?? 0))));
   const paso = (W - izq - der) / n, ancho = Math.min(34, Math.max(3, paso * 0.6)), base = alto - aba;
   const y = (v) => base - ((v || 0) / max) * (base - arr);
-  const salto = Math.ceil(n / 14);
+  const salto = Math.ceil(n / (compacta ? 7 : 14));
   const guias = [0, 0.5, 1].map((f) =>
     `<line class="guia" x1="${izq}" x2="${W - der}" y1="${y(max * f)}" y2="${y(max * f)}"/><text class="eje" x="${izq - 8}" y="${y(max * f) + 5}" text-anchor="end">${e(formato(max * f))}</text>`).join("");
   const marcas = puntos.map((p, i) => {

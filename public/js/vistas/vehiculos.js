@@ -1,6 +1,7 @@
 import { e, num, pct, dur, fechaHora, estado, cifra, cifraFiltro, cifras, panel, tabla, vacio, falla } from "../ui.js";
 import { columnas, barras, reparto } from "../graficas.js";
 import { juntar } from "./maquila.js";
+import { ocupacionJ3 } from "../capacidad.js";
 import { aFecha, cumpleMeta, delPeriodo, desfaseCita, enMuelle, enPatio, metaMuelle, muelles, noLlego, nombreTipologia, operativos, promedio, promedioLugar, resumenCitas, situacion, tiempos, tramoCita, TRAMOS } from "../calculo.js";
 
 const TEXTO_NIVEL = { normal: "Sin meta", bueno: "En tiempo", medio: "Pasó la meta", malo: "Dobló la meta" };
@@ -33,6 +34,15 @@ export function detalleMuelle(datos, n, canal) {
   return { titulo: `Muelle ${n}: ${v.placa}`, nota: "", cuerpo: `<dl class="ficha-vehiculo">${dato("Operación", e(v.avanceTipo || v.tipo))}${dato("Vehículo", e(nombreTipologia(v, datos.config) || "Sin tipología"))}${dato("Avance", `${num(Number(v.avance) || 0)} %`)}${dato("Entrada", e(fechaHora(v.horaEntrada)))}${dato("Cita", e(v.programado ? fechaHora(v.horaProgramacion) : "Sin cita"))}${dato("En patio", dur(t.patio))}${dato("En muelle", dur(t.muelle))}${dato("Meta de muelle", s.meta ? dur(s.meta) : "Sin meta")}${dato("Estado", estado(s.nivel, TEXTO_NIVEL[s.nivel]))}</dl>` };
 }
 
+/* Nivel de J3 muelle por muelle. De lo que no es 3PD solo se sabe que el muelle está ocupado. */
+export function dialogoJ3(datos) {
+  const j = ocupacionJ3(datos), patio = datos.vehiculos.filter(enPatio).length;
+  return { titulo: `Ocupación de J3: ${pct(Math.round(j.pct))}`, nota: `${num(j.ocupados)} de ${num(j.total)} muelles con vehículo en este momento, ${num(j.libres)} libres y ${num(patio)} de 3PD esperando en patio.`, cuerpo: tabla([
+    { t: "Muelle", v: (m) => `<b>${e(m.n)}</b>` }, { t: "Estado", v: (m) => estado(m.ocupado ? "normal" : "bueno", m.ocupado ? "Ocupado" : "Libre") },
+    { t: "Vehículo", v: (m) => (m.vehiculo ? `${e(m.vehiculo.placa)}<small>${e(m.vehiculo.avanceTipo || m.vehiculo.tipo)}</small>` : m.otro ? "Maquila" : "") },
+    { t: "Lleva", c: "n", v: (m) => (m.vehiculo ? dur(situacion(m.vehiculo, datos.config).min) : "") }], j.lista, "") };
+}
+
 const tablaPatio = (d, lista) => tabla([
   { t: "Placa", v: (v) => `<b>${e(v.placa)}</b>` }, { t: "Operación", v: (v) => e(v.tipo) }, { t: "Vehículo", v: (v) => e(nombreTipologia(v, d.config) || "Sin tipología") },
   { t: "Cita", v: (v) => e(v.programado ? fechaHora(v.horaProgramacion) : "Sin cita") },
@@ -48,7 +58,7 @@ const muellesVista = {
     const lista = muelles(d), patio = d.vehiculos.filter(enPatio), activos = d.vehiculos.filter((v) => !v.horaSalida);
     const alertas = activos.filter((v) => ["medio", "malo"].includes(situacion(v, d.config).nivel)).length;
     return `<div class="rejilla"><section class="panel ancho">${cifras(
-      cifra("En muelle", num(activos.filter(enMuelle).length)), cifra("En patio", num(patio.length)),
+      cifra("Ocupación de J3", pct(Math.round(ocupacionJ3(d).pct)), "muelles con vehículo"), cifra("En muelle", num(activos.filter(enMuelle).length)), cifra("En patio", num(patio.length)),
       cifra("Muelles libres", `${lista.filter((m) => !m.vehiculo && !m.otro).length} de ${lista.length}`), cifra("Pasaron su meta", num(alertas), "en muelle o en patio"))}</section>
       ${panel("Muelles", tableroMuelles(d, "3pd"), { clase: "ancho" })}${panel("En patio", tablaPatio(d, patio), { clase: "ancho", nota: `Límite de espera: ${dur(Number(d.config.limitePatio) || 0)}.` })}</div>`;
   },

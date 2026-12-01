@@ -61,6 +61,14 @@ Es el resumen. Cada tarjeta se puede tocar: las de arriba y los muelles abren su
 - **Las flechas** comparan con el periodo anterior de igual duración. Si incluye hoy, los vehículos se comparan hasta esta misma hora y Maquila no se compara, porque el día va a medias.
 - **Novedades**: alta, media o baja según la gravedad. El día en curso de Maquila se juzga contra la meta acumulada a la última hora.
 
+## Capacidad
+La misma hoja para las dos operaciones. Maquila la ve quien tiene Cumplimiento; 3PD, quien tiene Vehículos.
+- **Maquila**: ocupación = horas de línea programadas sobre horas de los turnos por las líneas activas. Capacidad máxima = cajas por hora por horas del bloque. Por día salen máximo los últimos 7 del periodo.
+- **3PD**: ocupación de J3 ahora = muelles con vehículo (de 3PD o Maquila) sobre los muelles de J3; ocupación del periodo = tiempo ocupado de cada muelle sobre el transcurrido. La capacidad diaria sale de la configuración de J3 en RECEPCION-INLO; sin ella dice "Sin configurar".
+- **Comparativo**: seis meses; la variación es por día cerrado, para no comparar un mes que empieza con uno completo.
+- **Inconvenientes**: Maquila, faltantes con su motivo, averías, remisiones rechazadas, materiales y personal. 3PD, metas pasadas, esperas, llegadas tarde y cancelaciones con su motivo.
+- Costos y año anterior (YAGO) no existen en ninguno de los dos aplicativos.
+
 ## Cómo cuenta
 - El día va de 6:00 a 6:00, igual que en las dos aplicaciones.
 - Cumplimiento, averías, remisiones e inventario los calcula Maquila. El kiosko solo los muestra.

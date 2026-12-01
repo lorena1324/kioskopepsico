@@ -36,7 +36,7 @@ export function detalleMuelle(datos, n, canal) {
 
 /* Nivel de J3 muelle por muelle. De lo que no es 3PD solo se sabe que el muelle está ocupado. */
 export function dialogoJ3(datos) {
-  const j = ocupacionJ3(datos), patio = datos.vehiculos.filter(enPatio).length;
+  const j = ocupacionJ3(datos), patio = solo3pd(datos.vehiculos).filter(enPatio).length;
   return { titulo: `Ocupación de J3: ${pct(Math.round(j.pct))}`, nota: `${num(j.ocupados)} de ${num(j.total)} muelles con vehículo en este momento, ${num(j.libres)} libres y ${num(patio)} de 3PD esperando en patio.`, cuerpo: tabla([
     { t: "Muelle", v: (m) => `<b>${e(m.n)}</b>` }, { t: "Estado", v: (m) => estado(m.ocupado ? "normal" : "bueno", m.ocupado ? "Ocupado" : "Libre") },
     { t: "Vehículo", v: (m) => (m.vehiculo ? `${e(m.vehiculo.placa)}<small>${e(m.vehiculo.avanceTipo || m.vehiculo.tipo)}</small>` : m.otro ? "Maquila" : "") },

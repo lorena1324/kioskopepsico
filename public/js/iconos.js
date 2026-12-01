@@ -11,6 +11,13 @@ const TRAZOS = {
   campana: '<path d="M12 2a6.5 6.5 0 0 0-6.5 6.5V14L3 18h18l-2.500-4V8.500A6.500 6.500 0 0 0 12 2zM9.500 19.500h5a2.500 2.500 0 0 1-5 0z"/>',
   info: '<circle cx="12" cy="12" r="10"/><path d="M11 10.500h2V17h-2zM11 7h2v2h-2z" class="claro"/>',
   calendario: '<path d="M3 5h18v16H3zM7 2h2v4H7zM15 2h2v4h-2z"/><path d="M6 10h12M6 14h12M6 18h7" class="linea clara"/>',
+  persona: '<circle cx="12" cy="7.5" r="4.500"/><path d="M3 22c0-5 4-8 9-8s9 3 9 8z"/>',
+  tablero: '<path d="M3 3h8v11H3zM13 3h8v6h-8zM13 11h8v10h-8zM3 16h8v5H3z"/>',
   barras: '<path d="M3 13h4v8H3zM10 8h4v13h-4zM17 3h4v18h-4z"/>',
 };
 export const icono = (n) => `<svg class="ic ic-${n}" viewBox="0 0 24 24" aria-hidden="true">${TRAZOS[n] || ""}</svg>`;
+
+/* Un muelle visto desde el patio: puerta cerrada si está libre, la trasera del camión si está ocupado. */
+export const muelleSvg = (ocupado) => `<svg class="puerta" viewBox="0 0 160 96" aria-hidden="true"><path class="marco" d="M14 2h132v94H14z"/><path class="${ocupado ? "hondo" : "cortina"}" d="M26 12h108v84H26z"/>${ocupado
+  ? '<path class="caja-camion" d="M36 18h88v62H36z"/><path class="franja" d="M36 62h88v10H36z"/><path class="fino" d="M80 18v62M50 22v54M110 22v54M72 46h16"/><path class="luz" d="M38 74h9v5h-9zM113 74h9v5h-9z"/><path class="llanta" d="M44 80h20v16H44zM96 80h20v16H96z"/><path class="llanta" d="M40 80h80v4H40z"/>'
+  : '<path class="lama" d="M26 24h108M26 36h108M26 48h108M26 60h108M26 72h108M26 84h108"/>'}<path class="tope" d="M14 62h12v34H14zM134 62h12v34h-12z"/><path class="raya" d="M14 70l12-6v6l-12 6zM14 82l12-6v6l-12 6zM14 94l12-6v6l-8 4zM134 70l12-6v6l-12 6zM134 82l12-6v6l-12 6zM134 94l12-6v6l-8 4z"/></svg>`;

@@ -13,7 +13,7 @@ const ent = (n) => (n === null || n === undefined ? "Sin dato" : pct(Math.round(
 const cuando = (r) => (r.desde === r.hasta ? fecha(r.hasta) : `${fecha(r.desde)} al ${fecha(r.hasta)}`);
 
 /* ---------- la hoja común ---------- */
-const cabecera = (titulo, sub, nota) => `<header class="hoja-titulo"><img src="/img/logo.webp" alt="PepsiCo e Inlotrans" width="720" height="703"><div><h1>${e(titulo)}</h1><p>${e(sub)}</p></div><small>${e(nota)}</small></header>`;
+const cabecera = (titulo, sub, nota) => `<header class="hoja-titulo"><p>${e(titulo)}. ${e(sub)}.</p><small>${e(nota)}</small></header>`;
 
 const kpi = (ic, titulo, valor, nota = "", clave = "", clase = "") => {
   const dentro = `${icono(ic)}<span class="kpi-t">${e(titulo)}</span><span class="kpi-v"><b>${e(valor)}</b>${nota ? `<small>${e(nota)}</small>` : ""}</span>`;

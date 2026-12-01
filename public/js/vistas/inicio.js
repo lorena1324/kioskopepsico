@@ -1,11 +1,11 @@
 /* PANORAMA: el resumen. Cada tarjeta abre su detalle o lleva a su sección de Maquila o 3PD. */
 import { e, num, pct, dur, fecha, fechaHora, estado, tabla, vacio } from "../ui.js";
 import { anillo, lineas } from "../graficas.js";
-import { icono } from "../iconos.js";
+import { icono, muelleSvg } from "../iconos.js";
 import { juntar } from "./maquila.js";
 import { detalleMuelle, dialogoJ3, situacionTexto } from "./vehiculos.js";
-import { diaOperativo, enMuelle, muelles, nombreTipologia, resumenCitas, situacion, sumarDias, tiempos } from "../calculo.js";
-import { ocupacionJ3, ocupacionMuelles } from "../capacidad.js";
+import { diaOperativo, enMuelle, enPatio, nombreTipologia, resumenCitas, situacion, sumarDias, tiempos } from "../calculo.js";
+import { ocupacionJ3 } from "../capacidad.js";
 import { cambio, cumplimientoGeneral, estadoMaquila, evolucion, novedades, patioGeneral, rangoPrevio, vehiculosDe } from "../resumen.js";
 
 const hay = (x) => x && !x.error;
@@ -105,21 +105,26 @@ function tarjetaMaquila(d, x, perfil) {
 function tarjeta3pd(d, x, perfil) {
   const ve = (s) => perfil.secciones.includes(s), encabezado = cabeza("3pd", "bodega", "3PD", "Recepción y despacho, bodega J3", DE_3PD, perfil, x);
   if (!x.v3) return `<section class="op" data-grupo="3pd">${encabezado}${avisoCorto(d.v?.error?.message || "Sin información")}</section>`;
-  const c = resumenCitas(x.v3.lista), activos = d.v.vehiculos.filter((v) => !v.horaSalida), ocupan = activos.filter(enMuelle).length;
-  const docks = muelles(d.v).map(({ n, vehiculo: v, otro }) => {
-    const s = v ? situacion(v, d.v.config) : null, texto = v ? `Muelle ${n}: ${v.placa}, ${dur(s.min)}` : otro ? `Muelle ${n}: vehículo de Maquila` : `Muelle ${n}: libre`;
-    return `<button type="button" class="dock ${v ? `ocupado ${s.nivel}` : otro ? "otro" : "libre"}" data-dialogo="muelle:${e(n)}" data-tip="${e(texto)}" aria-label="${e(texto)}"><b>${e(n)}</b><i></i></button>`;
-  }).join("");
+  const c = resumenCitas(x.v3.lista), r = [];
+  if (ve("3pd.vehiculos")) r.push(renglon("3pd.vehiculos", "camion", "Entraron", num(x.v3.entradas)), renglon("3pd.vehiculos", "check", "Despachados", num(x.v3.salidas), tendencia(x.v3.cambioSalidas)), renglon("3pd.vehiculos", "alerta", "Cancelados", num(x.v3.cancelados)));
+  if (ve("3pd.tiempos")) r.push(renglon("3pd.tiempos", "calendario", "A la hora de su cita", c.enHora === null ? "Sin citas" : pct(c.enHora)));
   const aro = ve("3pd.tiempos") ? `<a class="aro" href="#/3pd.tiempos">${anillo(x.v3.meta.pct, "Meta de muelle")}<small>${x.v3.meta.conMeta ? `${num(x.v3.meta.enMeta)} de ${num(x.v3.meta.conMeta)} a tiempo` : "Sin salidas con meta"}</small></a>` : "";
-  const sub = ve("3pd.muelles") ? `<div class="subtarjeta"><h3>${icono("bodega")}Muelles y patio<small class="derecho">Ocupación del periodo ${e(pct(Math.round(ocupacionMuelles(d.v, hay(d.vm) ? d.vm.vehiculos : []).general || 0)))}</small></h3><div class="docks">${docks}</div><a class="duo" href="#/3pd.muelles"><span><small>En muelle</small><b>${num(ocupan)}</b></span><span><small>En patio</small><b>${num(activos.length - ocupan)}</b></span></a></div>` : "";
-  const trio = ve("3pd.vehiculos") ? `<a class="trio" href="#/3pd.vehiculos">${icono("camion")}<span><b>${num(x.v3.entradas)}</b><small>Entraron</small></span><span><b>${num(x.v3.salidas)}</b><small>Salieron</small></span><span><b>${num(x.v3.cancelados)}</b><small>Cancelados</small></span></a>` : "";
-  const citas = ve("3pd.tiempos") ? `<a class="citas" href="#/3pd.tiempos">${icono("calendario")}<span><b>${e(pct(c.enHora))}</b><small>a la hora de su cita</small></span>${anillo(c.enHora, "", true)}</a>` : "";
-  return `<section class="op" data-grupo="3pd">${encabezado}<div class="op-cuerpo">${aro}<div class="lado-3pd">${sub}<div class="pie-op">${trio}${citas}</div></div></div></section>`;
+  const veh = ve("3pd.vehiculos") || ve("3pd.muelles") ? `<a class="subtarjeta" href="#/${ve("3pd.muelles") ? "3pd.muelles" : "3pd.vehiculos"}"><h3>${icono("camion")}Vehículos en operación</h3><div class="duo"><span><small>En muelle</small><b>${num(x.v3.muelle)}</b></span><span><small>En patio</small><b>${num(x.v3.patio)}</b></span></div></a>` : "";
+  return `<section class="op" data-grupo="3pd">${encabezado}<div class="op-cuerpo">${aro}<div class="renglones">${r.join("")}</div>${veh}</div></section>`;
+}
+
+/* El andén de J3 ahora mismo: cada puerta abre su detalle. */
+function anden(datos) {
+  const j = ocupacionJ3(datos), patio = datos.vehiculos.filter((v) => v.canal === "3PD" && enPatio(v)).length;
+  const puertas = j.lista.map(({ n, vehiculo: v, otro, ocupado }) => {
+    const s = v ? situacion(v, datos.config) : null;
+    const texto = v ? `Muelle ${n}: ${v.placa}, ${dur(s.min)}${s.meta ? ` de ${dur(s.meta)}` : ""}` : otro ? `Muelle ${n}: vehículo de Maquila` : `Muelle ${n}: libre`;
+    return `<button type="button" class="muelle ${v ? s.nivel : otro ? "otro" : "libre"}" data-grupo="${otro && !v ? "mq" : "3pd"}" data-dialogo="muelle:${e(n)}" data-tip="${e(texto)}" aria-label="${e(texto)}"><b class="num">${e(n)}</b>${muelleSvg(ocupado)}<strong>${v ? e(v.placa) : otro ? "Maquila" : "Libre"}</strong><small>${v ? `${e(dur(s.min))}${s.meta ? ` de ${e(dur(s.meta))}` : ""}` : "&nbsp;"}</small></button>`;
+  }).join("");
+  return `<section class="anden"><header><h2>Muelles de J3 ahora</h2><p>${num(j.ocupados)} de ${num(j.total)} ocupados, ${num(patio)} de 3PD en patio</p><ul class="clave"><li class="bueno">En tiempo</li><li class="medio">Pasó la meta</li><li class="malo">Dobló la meta</li><li class="otro">Maquila</li></ul><a class="enlace" href="#/3pd.muelles">Ver muelles y patio</a></header><div class="puertas" style="--n:${j.total}">${puertas}</div></section>`;
 }
 
 const itemNovedad = (a) => `<a class="novedad ${NIVEL[a.gravedad][0]}" href="#/${a.seccion}">${icono(a.gravedad === "alta" ? "alerta" : a.gravedad === "media" ? "reloj" : "info")}<span><b>${e(a.titulo)}</b><small>${a.grupo === "mq" ? "Maquila" : "3PD"}: ${e(a.detalle)}</small></span><em>${NIVEL[a.gravedad][1]}</em></a>`;
-
-const ESCENA = '<svg class="escena" viewBox="0 0 400 220" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><path d="M400 50 150 122v98h250z" fill="#16407d"/><path d="M400 50 150 122v7l250-58z" fill="#3b78c4"/><path d="M180 142l34-6v64h-34zM228 133l38-7v74h-38zM282 123l44-9v86h-44z" fill="#0c2a57"/><path d="M0 220c120-8 190-50 260-30l140 10v20z" fill="#ff8a00"/><path d="M0 220c120-4 200-40 270-22l130 8v14z" fill="#0b2450"/><path d="M232 140h92v54h-92zM328 154h26l16 20v20h-42z" fill="#fff"/><path d="M334 159h17l10 14h-27z" fill="#7db2f0"/><g fill="#0b1d3d"><circle cx="252" cy="196" r="10"/><circle cx="276" cy="196" r="10"/><circle cx="346" cy="196" r="10"/></g></svg>';
 
 function pintar(d, { perfil, rango, filtros }) {
   const x = armar(d, rango), dias = Number(filtros.dias || 7), ve = (s) => perfil.secciones.some((p) => p.startsWith(s));
@@ -140,11 +145,11 @@ function pintar(d, { perfil, rango, filtros }) {
       ${x.patio ? kpi("patio", "reloj", "Tiempo promedio en patio", dur(x.patio.promedio), tendencia(x.patio.diferencia, { unidad: " min", mejor: "bajar" })) : ""}
     </div>
     <div class="ops">${ve("mq.") ? tarjetaMaquila(d, x, perfil) : ""}${ve("3pd.") ? tarjeta3pd(d, x, perfil) : ""}</div>
+    ${hay(d.v) && perfil.secciones.includes("3pd.muelles") ? anden(d.v) : ""}
     <div class="bajos">
-      ${d.ev ? `<section class="evolucion"><header>${icono("barras")}<h2>Evolución del servicio</h2><div class="opciones" role="group" aria-label="Días de la evolución">${[7, 30, 90].map((n) => `<button type="button" data-poner="dias=${n}" aria-pressed="${n === dias}">${n} días</button>`).join("")}</div></header>
+      ${d.ev ? `<section class="evolucion"><header><h2>Evolución del servicio</h2><div class="opciones" role="group" aria-label="Días de la evolución">${[7, 30, 90].map((n) => `<button type="button" data-poner="dias=${n}" aria-pressed="${n === dias}">${n} días</button>`).join("")}</div></header>
         ${hay(d.ev) ? lineas(d.ev.puntos, series) : vacio(d.ev.error.message)}</section>` : ""}
-      <section class="novedades"><header>${icono("campana")}<h2>Novedades que requieren atención</h2><button type="button" class="enlace" data-dialogo="alertas">Ver todas</button></header>${x.avisos.length ? x.avisos.slice(0, 3).map(itemNovedad).join("") : vacio("No hay novedades en este momento.")}</section>
-      <button type="button" class="control ${control[0]}" data-dialogo="${!serios && fallas ? "conexion" : "alertas"}">${ESCENA}<span class="control-texto">${icono(control[1])}<b>${control[2]}</b><small>${control[3]}</small></span></button>
+      <section class="novedades"><header><button type="button" class="control ${control[0]}" data-dialogo="${!serios && fallas ? "conexion" : "alertas"}">${icono(control[1])}<b>${control[2]}</b></button><p>${control[3]}</p>${x.avisos.length > 3 ? '<button type="button" class="enlace" data-dialogo="alertas">Ver todas</button>' : ""}</header>${x.avisos.length ? x.avisos.slice(0, 3).map(itemNovedad).join("") : vacio("No hay novedades en este momento.")}</section>
     </div></div>`;
 }
 

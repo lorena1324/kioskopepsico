@@ -14,7 +14,7 @@ function barra(x, y, w, h, base) {
 }
 
 /* puntos: [{ x, v, ref?, tip, apagada? }]. `ref` pinta la meta de cada columna; `meta`, una sola para todas. */
-export function columnas(puntos, { alto = 250, formato = num, meta = null, nombreV = "", nombreRef = "", aria = "", compacta = false } = {}) {
+export function columnas(puntos, { alto = 205, formato = num, meta = null, nombreV = "", nombreRef = "", aria = "", compacta = false } = {}) {
   const W = compacta ? 560 : 900, izq = compacta ? 76 : 62, der = 10, arr = 14, aba = 32, n = puntos.length || 1;
   const max = techo(Math.max(0, meta ?? 0, ...puntos.map((p) => Math.max(p.v ?? 0, p.ref ?? 0))));
   const paso = (W - izq - der) / n, ancho = Math.min(34, Math.max(3, paso * 0.6)), base = alto - aba;
@@ -62,7 +62,7 @@ export function anillo(valor, nombre, chico = false) {
 
 /* Líneas por día, en porcentaje y un solo eje. Los días sin dato cortan la línea: no se rellenan. */
 export function lineas(puntos, series) {
-  const W = 620, alto = 215, izq = 46, der = 14, arr = 12, aba = 28, n = puntos.length;
+  const W = 620, alto = 152, izq = 46, der = 14, arr = 12, aba = 28, n = puntos.length;
   const valores = puntos.flatMap((p) => series.map((s) => p[s.k])).filter((v) => v !== null && v !== undefined);
   if (!valores.length) return '<p class="vacio">No hay datos en estos días.</p>';
   const max = Math.max(100, Math.ceil(Math.max(...valores) / 25) * 25), min = Math.max(0, Math.min(50, Math.floor(Math.min(...valores) / 25) * 25));

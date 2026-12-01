@@ -2,6 +2,7 @@ import { GRUPOS, ROLES, SECCIONES } from "./config.js";
 import { diaOperativo, sumarDias } from "./calculo.js";
 import { descargar, e, falla } from "./ui.js";
 import { activarDetalle } from "./graficas.js";
+import { icono, muelleSvg } from "./iconos.js";
 import { olvidarCopias, panorama } from "./vistas/inicio.js";
 import { vistasMaquila } from "./vistas/maquila.js";
 import { vistasVehiculos } from "./vistas/vehiculos.js";
@@ -101,14 +102,18 @@ function navegar() {
   $("dialogo").close(); $("menu").open = false;
   const grupo = grupoDe(vista);
   document.body.dataset.grupo = grupo;
-  const enlace = (href, texto, g) => `<a href="#/${href}" data-grupo="${g}" ${grupo === g ? 'aria-current="true"' : ""}>${e(texto)}</a>`;
-  $("grupos").innerHTML = enlace("panorama", "Panorama", "panorama") +
-    Object.entries(GRUPOS).map(([g, x]) => { const s = permitidas().find((k) => SECCIONES[k].grupo === g); return s ? enlace(s, x.nombre, g) : ""; }).join("") +
-    (puede("usuarios") ? enlace("usuarios", "Usuarios", "usuarios") : "");
-  $("titulo-grupo").textContent = GRUPOS[grupo]?.nombre || (vista === "usuarios" ? "Usuarios" : "Panorama");
-  $("secciones").innerHTML = GRUPOS[grupo] ? permitidas().filter((k) => SECCIONES[k].grupo === grupo).map((k) =>
-    `<a href="#/${k}" ${k === vista ? 'aria-current="page"' : ""}>${e(SECCIONES[k].nombre)}</a>`).join("") : "";
-  $("barra-grupo").hidden = vista === "panorama";
+  const enlace = (href, texto, g, ic) => `<a class="nav-grupo" href="#/${href}" data-grupo="${g}" ${grupo === g ? 'aria-current="true"' : ""}>${icono(ic)}${e(texto)}</a>`;
+  const ICONO = { mq: "fabrica", "3pd": "bodega" };
+  const bloque = (g, x) => {
+    const suyas = permitidas().filter((k) => SECCIONES[k].grupo === g);
+    return suyas.length ? `<div class="nav-bloque ${grupo === g ? "abierto" : ""}" data-grupo="${g}">${enlace(suyas[0], x.nombre, g, ICONO[g])}<div class="nav-secciones">${suyas.map((k) => `<a href="#/${k}" ${k === vista ? 'aria-current="page"' : ""}>${e(SECCIONES[k].nombre)}</a>`).join("")}</div></div>` : "";
+  };
+  $("grupos").innerHTML = enlace("panorama", "Panorama", "panorama", "tablero") +
+    Object.entries(GRUPOS).map(([g, x]) => bloque(g, x)).join("") +
+    (puede("usuarios") ? enlace("usuarios", "Usuarios", "usuarios", "persona") : "");
+  $("titulo-grupo").textContent = GRUPOS[grupo]?.nombre || "";
+  $("titulo-grupo").hidden = !GRUPOS[grupo];
+  $("titulo-vista").textContent = SECCIONES[vista]?.nombre || (vista === "usuarios" ? "Usuarios" : "Panorama");
   const sinPeriodo = !!VISTAS[vista].sinPeriodo;
   $("preset").hidden = sinPeriodo; $("rango").hidden = sinPeriodo || $("preset").value !== "rango";
   window.scrollTo(0, 0);
@@ -216,6 +221,7 @@ setInterval(() => { if (perfil && !document.hidden && !VISTAS[vista].fija) carga
 document.addEventListener("visibilitychange", () => { if (!document.hidden && perfil && !VISTAS[vista].fija) cargar(false); });
 
 activarDetalle();
+$("fachada").innerHTML = [0, 1, 0, 0].map((x) => `<span data-grupo="3pd">${muelleSvg(x)}</span>`).join("");
 if (ejemplo) document.body.classList.add("ejemplo");
 async function arrancar() {
   if (!api.haySesion()) return mostrarLogin();

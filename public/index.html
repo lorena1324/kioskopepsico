@@ -8,14 +8,15 @@
   <link rel="icon" href="/img/icono.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700;800&family=Red+Hat+Text:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700;800&display=swap">
   <link rel="stylesheet" href="/css/estilos.css">
 </head>
 <body>
   <main id="login" class="login" hidden>
-    <svg class="arco arriba" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="g1"><stop stop-color="#8cbf00"/><stop offset=".5" stop-color="#1fa0a0"/><stop offset="1" stop-color="#0080ff"/></linearGradient></defs><path fill="url(#g1)" d="M0 400C180 60 520-70 1000 250 620 10 260 80 0 400Z"/></svg>
-    <svg class="arco abajo" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="g2"><stop stop-color="#0080ff"/><stop offset=".5" stop-color="#1fa0a0"/><stop offset="1" stop-color="#8cbf00"/></linearGradient></defs><path fill="url(#g2)" d="M0 150C380 390 740 320 1000 0 820 340 480 470 0 150Z"/></svg>
-    <img class="login-logo" src="/img/logo.webp" alt="PepsiCo e Inlotrans, Ingeniería de Logística y Transportes Garat S&amp;M S.A.S" width="720" height="703">
+    <div class="login-escena">
+      <img class="login-logo" src="/img/logo.webp" alt="PepsiCo e Inlotrans, Ingeniería de Logística y Transportes Garat S&amp;M S.A.S" width="720" height="703">
+      <div class="fachada" id="fachada" aria-hidden="true"></div>
+    </div>
     <form id="form-login" novalidate>
       <h1>Kiosko PepsiCo</h1>
       <p>Maquila y 3PD en un solo lugar.</p>
@@ -31,9 +32,15 @@
   </main>
 
   <div id="kiosko" hidden>
+    <aside class="riel">
+      <a href="#/panorama" class="marca" aria-label="Ir al panorama"><img src="/img/logo.webp" alt="" width="720" height="703"></a>
+      <nav id="grupos" aria-label="Operaciones y secciones"></nav>
+      <details id="menu"><summary><b id="u-nombre"></b><span id="u-rol"></span></summary>
+        <div><button id="rotar" type="button" aria-pressed="false">Rotar pantallas</button><button id="completa" type="button">Pantalla completa</button><button id="salir" type="button">Cerrar sesión</button></div></details>
+    </aside>
+    <div class="cuerpo">
     <header class="barra-alta">
-      <a href="#/panorama" class="marca" aria-label="Ir al panorama"><img src="/img/logo.webp" alt="" width="720" height="703"><strong>Kiosko PepsiCo</strong></a>
-      <nav id="grupos" aria-label="Operaciones"></nav>
+      <div class="lugar"><span id="titulo-grupo" hidden></span><h1 id="titulo-vista"></h1></div>
       <div class="derecha">
         <form id="periodo" aria-label="Periodo">
           <output id="actualizado"></output>
@@ -41,15 +48,10 @@
           <select id="preset" aria-label="Periodo"><option value="hoy">Hoy</option><option value="ayer">Ayer</option><option value="7">Últimos 7 días</option><option value="mes">Este mes</option><option value="rango">Elegir fechas</option></select>
         </form>
         <span id="reloj"></span>
-        <details id="menu"><summary><b id="u-nombre"></b><span id="u-rol"></span></summary>
-          <div><button id="rotar" type="button" aria-pressed="false">Rotar pantallas</button><button id="completa" type="button">Pantalla completa</button><button id="salir" type="button">Cerrar sesión</button></div></details>
       </div>
     </header>
-    <div class="barra-grupo" id="barra-grupo">
-      <strong id="titulo-grupo"></strong>
-      <nav id="secciones" aria-label="Secciones"></nav>
-    </div>
     <main id="vista" tabindex="-1"></main>
+    </div>
     <dialog id="dialogo" aria-labelledby="dialogo-titulo"><header><h2 id="dialogo-titulo"></h2><button type="button" id="dialogo-cerrar">Cerrar</button></header><p id="dialogo-nota"></p><div id="dialogo-cuerpo"></div></dialog>
   </div>
   <noscript>El kiosko necesita JavaScript activado.</noscript>

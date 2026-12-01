@@ -29,6 +29,9 @@ export const estado = (clase, texto) =>
 export const semaforo = (s) => ({ VERDE: "bueno", AMARILLO: "medio", ROJO: "malo" })[s] || "normal";
 export const textoSemaforo = (s) => ({ VERDE: "En meta", AMARILLO: "Cerca de la meta", ROJO: "Bajo la meta" })[s] || "Sin programación";
 
+/* Cifra que, al tocarla, filtra la lista de abajo. */
+export const cifraFiltro = (nombre, valor, poner, activa) =>
+  `<button type="button" class="cifra toca" data-poner="${e(poner)}" aria-pressed="${!!activa}"><span class="dt">${e(nombre)}</span><span class="dd">${e(valor)}</span></button>`;
 export const cifra = (nombre, valor, nota = "", extra = "") =>
   `<div class="cifra"><dt>${e(nombre)}</dt><dd>${e(valor)}</dd>${nota || extra ? `<p>${e(nota)}${extra}</p>` : ""}</div>`;
 export const cifras = (...lista) => `<dl class="cifras">${lista.join("")}</dl>`;

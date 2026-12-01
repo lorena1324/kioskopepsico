@@ -2,7 +2,7 @@ import { GRUPOS, ROLES, SECCIONES } from "./config.js";
 import { diaOperativo, sumarDias } from "./calculo.js";
 import { descargar, e, falla } from "./ui.js";
 import { activarDetalle } from "./graficas.js";
-import { panorama } from "./vistas/panorama.js";
+import { olvidarCopias, panorama } from "./vistas/inicio.js";
 import { vistasMaquila } from "./vistas/maquila.js";
 import { vistasVehiculos } from "./vistas/vehiculos.js";
 import { usuarios } from "./vistas/usuarios.js";
@@ -20,7 +20,9 @@ let turno = 0, ultimaBuena = null, rotacion = null;
 
 /* ---------- sesión ---------- */
 function mostrarLogin(mensaje = "") {
-  perfil = null; datos = null; turno++;
+  perfil = null; datos = null; filtros = {}; turno++;
+  olvidarCopias();
+  $("dialogo").close(); $("menu").open = false;
   rotar(false);
   $("vista").innerHTML = "";
   $("kiosko").hidden = true; $("login").hidden = false;
@@ -30,6 +32,7 @@ function mostrarLogin(mensaje = "") {
 }
 
 function mostrarKiosko(p) {
+  olvidarCopias();
   perfil = p;
   $("login").hidden = true; $("kiosko").hidden = false;
   $("u-nombre").textContent = p.nombre || "Usuario";
@@ -94,6 +97,7 @@ function navegar() {
   const nueva = Object.hasOwn(VISTAS, pedida) && puede(pedida) ? pedida : "panorama";
   if (nueva !== vista) { filtros = {}; abierto = null; datos = null; }
   vista = nueva;
+  $("dialogo").close(); $("menu").open = false;
   const grupo = grupoDe(vista);
   document.body.dataset.grupo = grupo;
   const enlace = (href, texto, g) => `<a href="#/${href}" data-grupo="${g}" ${grupo === g ? 'aria-current="true"' : ""}>${e(texto)}</a>`;
@@ -103,6 +107,7 @@ function navegar() {
   $("titulo-grupo").textContent = GRUPOS[grupo]?.nombre || (vista === "usuarios" ? "Usuarios" : "Panorama");
   $("secciones").innerHTML = GRUPOS[grupo] ? permitidas().filter((k) => SECCIONES[k].grupo === grupo).map((k) =>
     `<a href="#/${k}" ${k === vista ? 'aria-current="page"' : ""}>${e(SECCIONES[k].nombre)}</a>`).join("") : "";
+  $("barra-grupo").hidden = vista === "panorama";
   const sinPeriodo = !!VISTAS[vista].sinPeriodo;
   $("preset").hidden = sinPeriodo; $("rango").hidden = sinPeriodo || $("preset").value !== "rango";
   window.scrollTo(0, 0);
@@ -152,6 +157,37 @@ $("vista").addEventListener("submit", async (ev) => {
     if (r) { abierto = r.abierto; await cargar(false); $("actualizado").textContent = r.aviso; }
   } catch (err) { mostrarLogin(err.message); }
 });
+/* Tocar una tarjeta: data-dialogo abre su detalle, data-poner filtra y data-dia lleva a ese día. */
+function tocar(ev) {
+  if (!datos) return;
+  const el = ev.target.closest("[data-dialogo],[data-poner],[data-dia]");
+  if (!el) return;
+  const { dialogo, poner, dia } = el.dataset;
+  if (dialogo) {
+    const x = VISTAS[vista].dialogo?.(dialogo, datos, contexto());
+    if (!x) return;
+    $("dialogo-titulo").textContent = x.titulo;
+    $("dialogo-nota").textContent = x.nota;
+    $("dialogo-cuerpo").innerHTML = x.cuerpo;
+    if (!$("dialogo").open) $("dialogo").showModal();
+  } else if (poner) {
+    const [k, v] = poner.split("=");
+    filtros[k] = filtros[k] === v && !VISTAS[vista].recargaCon?.includes(k) ? "" : v;
+    if (VISTAS[vista].recargaCon?.includes(k)) cargar(false); else pintar();
+  } else if (dia) {
+    rangoPropio = { desde: dia, hasta: dia };
+    $("preset").value = "rango"; $("rango").hidden = false; $("desde").value = dia; $("hasta").value = dia;
+    cargar(true);
+  }
+}
+$("vista").addEventListener("click", tocar);
+$("vista").addEventListener("keydown", (ev) => {
+  if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches('[role="button"]')) { ev.preventDefault(); tocar(ev); }
+});
+$("dialogo-cerrar").addEventListener("click", () => $("dialogo").close());
+$("dialogo").addEventListener("click", (ev) => { if (ev.target === $("dialogo") || ev.target.closest("a")) $("dialogo").close(); });
+document.addEventListener("click", (ev) => { if (!ev.target.closest("#menu")) $("menu").open = false; });
+
 $("vista").addEventListener("click", (ev) => {
   if (!ev.target.closest("[data-descargar]") || !datos) return;
   const d = VISTAS[vista].descarga?.(datos, contexto()), r = rangoDeVista();

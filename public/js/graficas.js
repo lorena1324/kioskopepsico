@@ -53,6 +53,37 @@ export function reparto(tramos) {
   return `<div class="reparto">${trozos}</div><ul class="tramos">${lista}</ul>`;
 }
 
+/* Anillo de porcentaje. Sin dato queda vacío y lo dice. */
+export function anillo(valor, nombre, chico = false) {
+  const v = valor === null || valor === undefined ? null : Math.max(0, Math.min(100, valor)), largo = 2 * Math.PI * 52;
+  const texto = valor === null || valor === undefined ? "Sin dato" : `${num(Math.round(valor))} %`;
+  return `<svg class="anillo ${chico ? "chico" : ""}" viewBox="0 0 120 120" role="img" aria-label="${e(`${nombre} ${texto}`)}"><circle cx="60" cy="60" r="52" class="pista"/>${v ? `<circle cx="60" cy="60" r="52" class="parte" stroke-dasharray="${(v / 100) * largo} ${largo}" transform="rotate(-90 60 60)"/>` : ""}${chico ? "" : `<text x="60" y="62" class="${valor === null || valor === undefined ? "sin" : ""}">${e(texto)}</text><text x="60" y="80" class="pie-anillo">${e(nombre)}</text>`}</svg>`;
+}
+
+/* Líneas por día, en porcentaje y un solo eje. Los días sin dato cortan la línea: no se rellenan. */
+export function lineas(puntos, series) {
+  const W = 620, alto = 215, izq = 46, der = 14, arr = 12, aba = 28, n = puntos.length;
+  const valores = puntos.flatMap((p) => series.map((s) => p[s.k])).filter((v) => v !== null && v !== undefined);
+  if (!valores.length) return '<p class="vacio">No hay datos en estos días.</p>';
+  const max = Math.max(100, Math.ceil(Math.max(...valores) / 25) * 25), min = Math.max(0, Math.min(50, Math.floor(Math.min(...valores) / 25) * 25));
+  const x = (i) => izq + (n === 1 ? 0.5 : i / (n - 1)) * (W - izq - der), y = (v) => alto - aba - ((v - min) / (max - min)) * (alto - aba - arr);
+  const guias = [min, (min + max) / 2, max].map((v) => `<line class="guia" x1="${izq}" x2="${W - der}" y1="${y(v)}" y2="${y(v)}"/><text class="eje" x="${izq - 8}" y="${y(v) + 5}" text-anchor="end">${num(v)} %</text>`).join("");
+  const DIA = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"], salto = Math.ceil(n / 7);
+  const corto = (d) => { const f = new Date(`${d}T12:00:00Z`); return n <= 7 ? DIA[f.getUTCDay()] : `${f.getUTCDate()}/${f.getUTCMonth() + 1}`; };
+  const trazos = series.map((s) => {
+    let ruta = "", abierta = false;
+    puntos.forEach((p, i) => { const v = p[s.k]; if (v === null || v === undefined) { abierta = false; return; } ruta += `${abierta ? "L" : "M"}${x(i)} ${y(v)}`; abierta = true; });
+    const bolas = puntos.map((p, i) => (p[s.k] === null || p[s.k] === undefined ? "" : `<circle cx="${x(i)}" cy="${y(p[s.k])}" r="${n > 31 ? 2.5 : 4}"/>`)).join("");
+    return `<g class="serie ${s.k}"><path d="${ruta}"/>${bolas}</g>`;
+  }).join("");
+  const ancho = (W - izq - der) / Math.max(1, n - 1);
+  const zonas = puntos.map((p, i) => {
+    const tip = `${DIA[new Date(`${p.dia}T12:00:00Z`).getUTCDay()]} ${p.dia.slice(8)}/${p.dia.slice(5, 7)}. ${series.map((s) => `${s.nombre} ${p[s.k] === null || p[s.k] === undefined ? "sin dato" : `${num(Math.round(p[s.k]))} %`}`).join(". ")}`;
+    return `<rect tabindex="0" role="button" data-dia="${p.dia}" data-tip="${e(tip)}" aria-label="${e(`${tip}. Ver ese día`)}" x="${x(i) - ancho / 2}" y="${arr}" width="${ancho}" height="${alto - arr - aba}"/>${i % salto === 0 ? `<text class="eje" x="${x(i)}" y="${alto - 8}" text-anchor="middle">${corto(p.dia)}</text>` : ""}`;
+  }).join("");
+  return `<ul class="leyenda">${series.map((s) => `<li><i class="${s.k}"></i>${e(s.nombre)}</li>`).join("")}</ul><svg class="grafica lineas" viewBox="0 0 ${W} ${alto}" role="img" aria-label="Evolución por día">${guias}${trazos}${zonas}</svg>`;
+}
+
 export function activarDetalle() {
   const caja = document.createElement("div");
   caja.className = "detalle";

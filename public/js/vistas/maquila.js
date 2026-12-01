@@ -1,4 +1,4 @@
-import { e, num, dec, pct, fecha, estado, semaforo, textoSemaforo, cifra, cifras, panel, tabla, vacio, falla } from "../ui.js";
+import { e, num, dec, pct, fecha, estado, semaforo, textoSemaforo, cifra, cifraFiltro, cifras, panel, tabla, vacio, falla } from "../ui.js";
 import { columnas, barras, avance } from "../graficas.js";
 
 /* Carga varias cosas sin que el error de una tumbe las demás. */
@@ -87,7 +87,7 @@ const remisiones = {
   pintar({ d }, { filtros: f }) {
     if (d.error) return falla(d.error);
     const filas = filtrarRem(d, f);
-    return `<div class="rejilla"><section class="panel ancho">${cifras(...Object.entries(ESTADOS).map(([k, [, n]]) => cifra(n, num(d.porEstado[k] ?? 0))))}</section>
+    return `<div class="rejilla"><section class="panel ancho"><div class="cifras">${Object.entries(ESTADOS).map(([k, [, n]]) => cifraFiltro(n, num(d.porEstado[k] ?? 0), `estado=${k}`, f.estado === k)).join("")}</div></section>
     ${panel("Remisiones del periodo", `<div class="filtros"><input type="search" data-filtro="texto" value="${e(f.texto || "")}" placeholder="Buscar remisión o producto" aria-label="Buscar">
       <select data-filtro="estado" aria-label="Estado"><option value="">Todos los estados</option>${Object.entries(ESTADOS).map(([k, [, n]]) => `<option value="${k}" ${f.estado === k ? "selected" : ""}>${e(n)}</option>`).join("")}</select>
       <button type="button" data-descargar>Descargar Excel</button></div>` + tabla(COL_REM, filas, "No hay remisiones con ese filtro en el periodo."),
@@ -107,7 +107,7 @@ const COL_INV = [
   { t: "Días en bodega", c: "n", v: (m) => (m.diasEnBodegaMax === null ? "" : num(m.diasEnBodegaMax)), x: (m) => m.diasEnBodegaMax },
   { t: "Estado", v: (m) => (m.agotado ? estado("malo", "Agotado") : estado("bueno", "Con existencia")), x: (m) => (m.agotado ? "Agotado" : "Con existencia") },
 ];
-const filtrarInv = (d, f) => d.existencias.filter((m) => (!f.clase || m.clase === f.clase) && (!f.texto || `${m.codigo} ${m.nombre}`.toLowerCase().includes(f.texto.toLowerCase())))
+const filtrarInv = (d, f) => d.existencias.filter((m) => (!f.agotado || m.agotado) && (!f.clase || m.clase === f.clase) && (!f.texto || `${m.codigo} ${m.nombre}`.toLowerCase().includes(f.texto.toLowerCase())))
   .sort((a, b) => Number(b.agotado) - Number(a.agotado) || a.nombre.localeCompare(b.nombre));
 
 const inventario = {
@@ -121,7 +121,7 @@ const inventario = {
       { t: "Gravedad", v: (a) => estado(a.gravedad === "CRITICA" ? "malo" : "medio", a.gravedad === "CRITICA" ? "Crítica" : "Advertencia") },
       { t: "Qué pasa", v: (a) => e(TIPO_ALERTA[a.tipo] || a.tipo) }, { t: "Material", v: (a) => `${e(a.descripcion)}<small>${e(a.codigo)}</small>` },
       { t: "Falta", c: "n", v: (a) => (a.falta ? `${dec(a.falta)} ${e(a.unidad)}` : "") }], orden, "No hay alertas para este día.");
-    return `<div class="rejilla"><section class="panel ancho">${cifras(cifra("Materiales", num(d.existencias.length)), cifra("Agotados", num(d.existencias.filter((m) => m.agotado).length)),
+    return `<div class="rejilla"><section class="panel ancho">${cifras(cifra("Materiales", num(d.existencias.length)), cifraFiltro("Agotados", num(d.existencias.filter((m) => m.agotado).length), "agotado=1", f.agotado),
       cifra("Alertas críticas", d.alertasError ? "Sin dato" : num(criticas)), cifra("Advertencias", d.alertasError ? "Sin dato" : num(orden.length - criticas)))}</section>
     ${panel(`Alertas para lo programado el ${fecha(rango.hasta)}`, cuerpoAlertas, { clase: "ancho" })}
     ${panel("Existencias actuales", `<div class="filtros"><input type="search" data-filtro="texto" value="${e(f.texto || "")}" placeholder="Buscar material" aria-label="Buscar">

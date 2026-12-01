@@ -31,6 +31,16 @@ const V3 = [
 ];
 const VM = [vehiculo(30, "MQ", 90, { muelle: 5 }), vehiculo(31, "MQ", 30, {}), ...Array.from({ length: 4 }, (_, i) => vehiculo(i + 40, "MQ", 120 + i * 60, { salio: 20 + i * 30, cita: -4 }))];
 
+/* Historia inventada para la evolución: unos vehículos por día, ya terminados. */
+function historia(canal, { desde, hasta }) {
+  const l = [], hoy = new Date(Date.now() - 11 * 3_600_000).toISOString().slice(0, 10);
+  for (const [k, d] of dias({ desde, hasta }).entries()) if (d < hoy) for (let i = 0; i < 6; i++) {
+    const tip = TIPOS[i % 3], min = Math.round(META[tip[0]] * (0.5 + semilla(k * 7 + i + canal.length) * 0.65)), ini = Date.parse(`${d}T0${7 + (i % 3)}:15:00-05:00`) + i * 1_800_000, t = (m) => new Date(ini + m * 60_000 - 5 * 3_600_000).toISOString().slice(0, 16);
+    l.push({ id: `h${canal}${d}${i}`, placa: `HIS${100 + i}`, canal, horaEntrada: t(0), horaSalida: t(20 + min), programado: true, horaProgramacion: t(i * 6 - 12), ubicacion: "Muelle", destino: "Muelle 1", numeroMuelle: "1", tipo: "Descargue", tipologia: tip[0], tipologiaNombre: tip[1], avance: 100, historial: [{ fecha: t(0), tipo: "entrada", ubicacion: "Patio" }, { fecha: t(20), tipo: "ubicacion", ubicacion: "Muelle 1" }, { fecha: t(20 + min), tipo: "salida" }] });
+  }
+  return l;
+}
+
 const PROD = [["300033679", "Surtido Lonchera 24x1", 1958], ["300041220", "Oferta Papas Limón x2", 1420], ["300029871", "Reempaque Maíz 12x1", 960], ["300050112", "Multipack Tocineta x6", 486]];
 
 const MAQUILA = {
@@ -38,11 +48,11 @@ const MAQUILA = {
     const porDia = dias(r).map((d, i) => { const p = 4800 + Math.round(semilla(i + 3) * 900), f = Math.round(p * (0.86 + semilla(i + 7) * 0.14)); return { fechaOperativa: d, programadoCajas: p, fabricadoCajas: f, cumplimiento: (f / p) * 100 }; });
     const p = porDia.reduce((a, d) => a + d.programadoCajas, 0), f = porDia.reduce((a, d) => a + d.fabricadoCajas, 0), s = (x) => (x >= 95 ? "VERDE" : x >= 85 ? "AMARILLO" : "ROJO");
     const parte = (nombre, a, b) => ({ nombre, programadoCajas: Math.round(p * a), fabricadoCajas: Math.round(p * a * b), cumplimiento: b * 100, semaforo: s(b * 100) });
-    return { meta: 95, mfr: { programadoCajas: p, fabricadoCajas: f, faltanteCajas: p - f, cumplimiento: (f / p) * 100, semaforo: s((f / p) * 100), extraoficialesCajas: 120 }, porDia,
+    return { meta: 95, kilos: r.desde === r.hasta ? Math.round(f * 2.4) : null, mfr: { programadoCajas: p, fabricadoCajas: f, faltanteCajas: p - f, cumplimiento: (f / p) * 100, semaforo: s((f / p) * 100), extraoficialesCajas: 120 }, porDia,
       porTurno: [parte("Turno 1", 0.4, 0.97), parte("Turno 2", 0.35, 0.93), parte("Turno 3", 0.25, 0.81)], porArmado: [parte("Surtido", 0.45, 0.96), parte("Oferta", 0.3, 0.91), parte("Reempaque", 0.25, 0.88)],
       motivos: [{ texto: "Falta de producto intermedio", veces: 3 }, { texto: "Ausentismo del grupo", veces: 2 }] };
   },
-  hora: (r) => ({ fecha: r.hasta, filas: Array.from({ length: 22 }, (_, i) => ({ hora: `${String((i + 6) % 24).padStart(2, "0")}:00`, metaCajas: [7, 15].includes(i) ? 0 : 230, realCajas: i < 14 ? Math.round(150 + semilla(i) * 110) : 0 })), productos: PROD.map(([codigo, descripcion, meta], i) => ({ codigo, descripcion, meta, real: Math.round(meta * (0.95 - i * 0.12)) })) }),
+  hora: (r) => ({ fecha: r.hasta, cierre: { objetivoCajas: 3100, realCajas: 2790, cumplimiento: 90, estado: "ATRASADA" }, filas: Array.from({ length: 22 }, (_, i) => ({ hora: `${String((i + 6) % 24).padStart(2, "0")}:00`, metaCajas: [7, 15].includes(i) ? 0 : 230, realCajas: i < 14 ? Math.round(150 + semilla(i) * 110) : 0 })), productos: PROD.map(([codigo, descripcion, meta], i) => ({ codigo, descripcion, meta, real: Math.round(meta * (0.95 - i * 0.12)) })) }),
   averias: (r) => ({ maximoPorcentaje: 1, total: { averiada: 63.5, registros: 14, porcentaje: 1.32, excede: true, unidadesMezcladas: true, porClase: { PI: { averiada: 48, porcentaje: 1 }, INSUMO: { averiada: 15.5, porcentaje: 0.32 } } },
     porDia: dias(r).map((d, i) => ({ fechaOperativa: d, averiada: 60 * semilla(i + 1), porcentaje: 0.4 + semilla(i + 2) * 1.2 })), porCausal: [["Estallado", 30], ["Bajo de aire", 18], ["Sello débil", 15.5]].map(([nombre, averiada]) => ({ nombre, averiada, participacion: (averiada / 63.5) * 100 })),
     topMateriales: [{ codigo: "PI-221", nombre: "Papas Limón 25 g", unidad: "UND", clase: "PI", averiada: 48 }, { codigo: "IN-090", nombre: "Caja corrugada 24x1", unidad: "KG", clase: "INSUMO", averiada: 15.5 }], conclusion: ["Las averías superan el máximo permitido.", "La causal con mayor participación es Estallado."] }),
@@ -68,7 +78,7 @@ export const api = {
   perfil: async () => ({ nombre: `Ejemplo ${ROLES[rol].nombre}`, rol, secciones: ROLES[rol].secciones }),
   salir: async () => { rol = null; },
   async vehiculos(s, r) {
-    return { corte: 6, ...r, config: { muelles: 8, primerMuelle: 1, limitePatio: 120, tipologias: TIPOS.map(([id, nombre]) => ({ id, nombre, tiempos: { Cargue: { meta: META[id], metaPaletizado: 45 }, Descargue: { meta: META[id] } } })) }, muellesOtroCanal: s === "mq" ? ["1", "2", "4", "6"] : ["5"], vehiculos: s === "mq" ? VM : V3 };
+    return { corte: 6, ...r, config: { muelles: 8, primerMuelle: 1, limitePatio: 120, tipologias: TIPOS.map(([id, nombre]) => ({ id, nombre, tiempos: { Cargue: { meta: META[id], metaPaletizado: 45 }, Descargue: { meta: META[id] } } })) }, muellesOtroCanal: s === "mq" ? ["1", "2", "4", "6"] : ["5"], vehiculos: [...(s === "mq" ? VM : V3), ...historia(s === "mq" ? "MQ" : "3PD", r)] };
   },
   async maquila(recurso, r) { if (new URLSearchParams(location.search).get("ejemplo") === "sinmq") throw falla("MQ_SIN_CONFIGURAR", "Maquila todavía no está conectada al kiosko."); return MAQUILA[recurso](r); },
   usuarios: async () => structuredClone(LISTA),

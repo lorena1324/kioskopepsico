@@ -1,0 +1,167 @@
+/* PANORAMA: el resumen. Cada tarjeta abre su detalle o lleva a su sección de Maquila o 3PD. */
+import { e, num, pct, dur, fecha, fechaHora, estado, tabla, vacio } from "../ui.js";
+import { anillo, lineas } from "../graficas.js";
+import { icono } from "../iconos.js";
+import { juntar } from "./maquila.js";
+import { detalleMuelle, situacionTexto } from "./vehiculos.js";
+import { diaOperativo, enMuelle, muelles, nombreTipologia, resumenCitas, situacion, sumarDias, tiempos } from "../calculo.js";
+import { cambio, cumplimientoGeneral, estadoMaquila, evolucion, novedades, patioGeneral, rangoPrevio, vehiculosDe } from "../resumen.js";
+
+const hay = (x) => x && !x.error;
+const cerrado = (r) => r.hasta < diaOperativo();
+const NIVEL = { alta: ["malo", "Alta"], media: ["medio", "Media"], baja: ["normal", "Baja"] };
+const DE_MAQUILA = ["mq.cumplimiento", "mq.averias", "mq.remisiones", "mq.inventario", "mq.vehiculos"], DE_3PD = ["3pd.muelles", "3pd.vehiculos", "3pd.tiempos"];
+
+/* ---------- datos ---------- */
+const copias = new Map(); // 10 min: son hasta 90 días y no cambian cada minuto
+export function olvidarCopias() { copias.clear(); } // al cerrar sesión: otro usuario puede tener otra visión
+
+function leerEvolucion(api, n, si) {
+  const llave = `${n}|${diaOperativo()}`, copia = copias.get(llave);
+  if (copia && Date.now() - copia.en < 600_000) return copia.datos;
+  const r = { desde: sumarDias(diaOperativo(), 1 - n), hasta: diaOperativo() };
+  const datos = juntar({ ...(si.mq ? { c: api.maquila("cumplimiento", r) } : {}), ...(si.tpd ? { v: api.vehiculos("3pd", r) } : {}) })
+    .then((x) => ({ puntos: evolucion(x.c, x.v, r), errores: [x.c, x.v].filter((y) => y?.error).length }));
+  copias.set(llave, { en: Date.now(), datos });
+  datos.then((x) => { if (x.errores) copias.delete(llave); }, () => copias.delete(llave));
+  return datos;
+}
+
+async function cargar(api, r, { perfil, filtros }) {
+  const ve = (s) => perfil.secciones.some((p) => p.startsWith(s)), antes = rangoPrevio(r), p = {};
+  if (ve("mq.cumplimiento")) { p.c = api.maquila("cumplimiento", r); p.h = api.maquila("hora", r); }
+  if (ve("mq.averias")) p.a = api.maquila("averias", r);
+  if (ve("mq.remisiones")) p.r = api.maquila("remisiones", r);
+  if (ve("mq.inventario")) p.i = api.maquila("inventario", r);
+  if (ve("mq.vehiculos")) { p.vm = api.vehiculos("mq", r); p.vmAntes = api.vehiculos("mq", antes); }
+  if (ve("3pd.")) { p.v = api.vehiculos("3pd", r); p.vAntes = api.vehiculos("3pd", antes); }
+  if (cerrado(r)) { // un día a medias no se compara con uno completo
+    if (p.c) p.cAntes = api.maquila("cumplimiento", antes);
+    if (p.a) p.aAntes = api.maquila("averias", antes);
+    if (p.r) p.rAntes = api.maquila("remisiones", antes);
+  }
+  const si = { mq: ve("mq.cumplimiento"), tpd: ve("3pd.tiempos") };
+  if (si.mq || si.tpd) p.ev = leerEvolucion(api, Number(filtros.dias || 7), si);
+  return juntar(p);
+}
+
+/* Todo lo que pintan las tarjetas y sus detalles sale de aquí, una sola vez. */
+function armar(d, r) {
+  const v3 = vehiculosDe(d.v, d.vAntes, "3PD", r), vm = vehiculosDe(d.vm, d.vmAntes, "MQ", r), ops = [];
+  if (hay(d.c) || vm) ops.push({ grupo: "mq", nombre: "Maquila", activa: (hay(d.c) && d.c.mfr.programadoCajas > 0) || !!(vm && (vm.entradas || vm.muelle || vm.patio)), detalle: hay(d.c) ? `${num(d.c.mfr.programadoCajas)} cajas programadas` : `${num(vm.entradas)} entradas de vehículos` });
+  if (v3) ops.push({ grupo: "3pd", nombre: "3PD", activa: !!(v3.entradas || v3.muelle || v3.patio), detalle: `${num(v3.entradas)} entradas, ${num(v3.muelle + v3.patio)} adentro` });
+  const incompletas = [["mq", [d.c, d.a, d.r, d.i, d.vm]], ["3pd", [d.v]]].filter(([, l]) => l.some((y) => y?.error)).map(([g]) => g);
+  return { v3, vm, ops, incompletas, avisos: novedades(d, r), general: cumplimientoGeneral(d, v3), patio: patioGeneral([v3, vm]), em: estadoMaquila(d.c, d.h, r) };
+}
+
+/* ---------- piezas ---------- */
+/* El color dice si es bueno o malo; la flecha y el número, hacia dónde. */
+function tendencia(n, { unidad = " %", mejor = "subir", neutro = false } = {}) {
+  if (n === null || n === undefined) return "";
+  const clase = neutro || n === 0 ? "plano" : (n > 0) === (mejor === "subir") ? "bien" : "mal";
+  return `<span class="tend ${clase}" title="Contra el periodo anterior">${n === 0 ? "Igual" : `${n > 0 ? "▲ +" : "▼ −"}${e(Math.abs(n))}${e(unidad)}`}</span>`;
+}
+
+const kpi = (clave, ic, titulo, valor, extra = "", clase = "") =>
+  `<button type="button" class="kpi ${clase}" data-dialogo="${clave}">${icono(ic)}<span class="kpi-t">${e(titulo)}</span><span class="kpi-v"><b>${e(valor)}</b>${extra}</span></button>`;
+
+const renglon = (seccion, ic, titulo, valor, extra = "", nota = "") =>
+  `<a class="renglon" href="#/${seccion}">${icono(ic)}<span>${e(titulo)}${nota ? `<small>${e(nota)}</small>` : ""}</span><b>${e(valor)}</b>${extra}</a>`;
+
+const avisoCorto = (t) => `<p class="aviso-corto">${icono("info")}<span>${e(t)}</span></p>`;
+
+function insignia(avisos, activa, incompleta) {
+  const n = avisos.filter((x) => x.gravedad !== "baja").length;
+  if (n) return `<span class="insignia medio">${n === 1 ? "1 novedad" : `${n} novedades`}</span>`;
+  if (incompleta) return '<span class="insignia normal">Información incompleta</span>';
+  return activa ? '<span class="insignia bueno">En control</span>' : '<span class="insignia normal">Sin movimiento</span>';
+}
+
+function cabeza(grupo, ic, nombre, sub, secciones, perfil, x) {
+  const destino = secciones.find((s) => perfil.secciones.includes(s)), op = x.ops.find((o) => o.grupo === grupo);
+  return `<header>${icono(ic)}<div><h2>${nombre}</h2><p>${sub}</p></div>${insignia(x.avisos.filter((a) => a.grupo === grupo), op?.activa, x.incompletas.includes(grupo))}<a class="ver-mas" href="#/${destino}">Ver detalle</a></header>`;
+}
+
+function tarjetaMaquila(d, x, perfil) {
+  const r = [], antes = hay(d.cAntes) ? d.cAntes : null;
+  const errores = [...new Set([d.c, d.a, d.r, d.i].filter((y) => y?.error).map((y) => y.error.message))];
+  if (hay(d.c)) r.push(renglon("mq.cumplimiento", "caja", "Producción", num(d.c.mfr.fabricadoCajas), tendencia(antes && cambio(d.c.mfr.fabricadoCajas, antes.mfr.fabricadoCajas)), `cajas${d.c.kilos ? `, ${num(d.c.kilos)} kg` : ""}`));
+  if (hay(d.a)) r.push(renglon("mq.averias", "alerta", "Averías", pct(d.a.total.porcentaje), tendencia(hay(d.aAntes) ? cambio(d.a.total.porcentaje, d.aAntes.total.porcentaje) : null, { mejor: "bajar" }), `máximo ${pct(d.a.maximoPorcentaje)}`));
+  if (hay(d.r)) r.push(renglon("mq.remisiones", "remision", "Remisiones", num(d.r.total), tendencia(hay(d.rAntes) ? cambio(d.r.total, d.rAntes.total) : null, { neutro: true }), `${num((d.r.porEstado.APROBADA || 0) + (d.r.porEstado.VALIDADA || 0))} aprobadas`));
+  if (hay(d.i)) {
+    const t = d.i.existencias.length, ok = t - d.i.existencias.filter((m) => m.agotado).length;
+    r.push(renglon("mq.inventario", "caja", "Inventario", t ? pct(Math.round((ok / t) * 100)) : "Sin dato", "", "materiales con existencia"));
+  }
+  const aro = hay(d.c) ? `<a class="aro" href="#/mq.cumplimiento">${anillo(d.c.mfr.cumplimiento, "Cumplimiento")}${x.em ? estado(x.em.nivel, x.em.texto) : ""}</a>` : "";
+  const medio = r.length || errores.length ? `<div class="renglones">${r.join("")}${errores.map(avisoCorto).join("")}</div>` : "";
+  const veh = x.vm ? `<a class="subtarjeta" href="#/mq.vehiculos"><h3>${icono("camion")}Vehículos en operación</h3><div class="duo"><span><small>En muelle</small><b>${num(x.vm.muelle)}</b></span><span><small>En patio</small><b>${num(x.vm.patio)}</b></span></div>
+    <div class="atendidos">${icono("check")}<span>Atendidos</span><b>${num(x.vm.salidas)}</b>${tendencia(x.vm.cambioSalidas)}</div></a>` : d.vm?.error ? avisoCorto(d.vm.error.message) : "";
+  return `<section class="op" data-grupo="mq">${cabeza("mq", "fabrica", "Maquila", "Producción y empaque, planta Santo Domingo", DE_MAQUILA, perfil, x)}<div class="op-cuerpo">${aro}${medio}${veh}</div></section>`;
+}
+
+function tarjeta3pd(d, x, perfil) {
+  const ve = (s) => perfil.secciones.includes(s), encabezado = cabeza("3pd", "bodega", "3PD", "Recepción y despacho, bodega J3", DE_3PD, perfil, x);
+  if (!x.v3) return `<section class="op" data-grupo="3pd">${encabezado}${avisoCorto(d.v?.error?.message || "Sin información")}</section>`;
+  const c = resumenCitas(x.v3.lista), activos = d.v.vehiculos.filter((v) => !v.horaSalida), ocupan = activos.filter(enMuelle).length;
+  const docks = muelles(d.v).map(({ n, vehiculo: v, otro }) => {
+    const s = v ? situacion(v, d.v.config) : null, texto = v ? `Muelle ${n}: ${v.placa}, ${dur(s.min)}` : otro ? `Muelle ${n}: vehículo de Maquila` : `Muelle ${n}: libre`;
+    return `<button type="button" class="dock ${v ? `ocupado ${s.nivel}` : otro ? "otro" : "libre"}" data-dialogo="muelle:${e(n)}" data-tip="${e(texto)}" aria-label="${e(texto)}"><b>${e(n)}</b><i></i></button>`;
+  }).join("");
+  const aro = ve("3pd.tiempos") ? `<a class="aro" href="#/3pd.tiempos">${anillo(x.v3.meta.pct, "Meta de muelle")}<small>${x.v3.meta.conMeta ? `${num(x.v3.meta.enMeta)} de ${num(x.v3.meta.conMeta)} a tiempo` : "Sin salidas con meta"}</small></a>` : "";
+  const sub = ve("3pd.muelles") ? `<div class="subtarjeta"><h3>${icono("bodega")}Muelles y patio</h3><div class="docks">${docks}</div><a class="duo" href="#/3pd.muelles"><span><small>En muelle</small><b>${num(ocupan)}</b></span><span><small>En patio</small><b>${num(activos.length - ocupan)}</b></span></a></div>` : "";
+  const trio = ve("3pd.vehiculos") ? `<a class="trio" href="#/3pd.vehiculos">${icono("camion")}<span><b>${num(x.v3.entradas)}</b><small>Entraron</small></span><span><b>${num(x.v3.salidas)}</b><small>Salieron</small></span><span><b>${num(x.v3.cancelados)}</b><small>Cancelados</small></span></a>` : "";
+  const citas = ve("3pd.tiempos") ? `<a class="citas" href="#/3pd.tiempos">${icono("calendario")}<span><b>${e(pct(c.enHora))}</b><small>a la hora de su cita</small></span>${anillo(c.enHora, "", true)}</a>` : "";
+  return `<section class="op" data-grupo="3pd">${encabezado}<div class="op-cuerpo">${aro}<div class="lado-3pd">${sub}<div class="pie-op">${trio}${citas}</div></div></div></section>`;
+}
+
+const itemNovedad = (a) => `<a class="novedad ${NIVEL[a.gravedad][0]}" href="#/${a.seccion}">${icono(a.gravedad === "alta" ? "alerta" : a.gravedad === "media" ? "reloj" : "info")}<span><b>${e(a.titulo)}</b><small>${a.grupo === "mq" ? "Maquila" : "3PD"}: ${e(a.detalle)}</small></span><em>${NIVEL[a.gravedad][1]}</em></a>`;
+
+const ESCENA = '<svg class="escena" viewBox="0 0 400 220" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><path d="M400 50 150 122v98h250z" fill="#16407d"/><path d="M400 50 150 122v7l250-58z" fill="#3b78c4"/><path d="M180 142l34-6v64h-34zM228 133l38-7v74h-38zM282 123l44-9v86h-44z" fill="#0c2a57"/><path d="M0 220c120-8 190-50 260-30l140 10v20z" fill="#ff8a00"/><path d="M0 220c120-4 200-40 270-22l130 8v14z" fill="#0b2450"/><path d="M232 140h92v54h-92zM328 154h26l16 20v20h-42z" fill="#fff"/><path d="M334 159h17l10 14h-27z" fill="#7db2f0"/><g fill="#0b1d3d"><circle cx="252" cy="196" r="10"/><circle cx="276" cy="196" r="10"/><circle cx="346" cy="196" r="10"/></g></svg>';
+
+function pintar(d, { perfil, rango, filtros }) {
+  const x = armar(d, rango), dias = Number(filtros.dias || 7), ve = (s) => perfil.secciones.some((p) => p.startsWith(s));
+  const grupos = [x.v3, x.vm].filter(Boolean), total = grupos.reduce((a, g) => a + g.entradas, 0);
+  const antes = grupos.length && grupos.every((g) => g.antes) ? grupos.reduce((a, g) => a + g.antes.length, 0) : null;
+  const serios = x.avisos.filter((a) => a.gravedad !== "baja").length, activas = x.ops.filter((o) => o.activa), g = x.general.valor;
+  const fallas = Object.values(d).some((y) => y?.error);
+  const control = serios ? ["medio", "alerta", "Requiere atención", serios === 1 ? "1 novedad por atender" : `${serios} novedades por atender`]
+    : fallas ? ["normal", "info", "Información incompleta", "Ver qué falta por conectar"] : ["bueno", "check", "Operación en control", "Sin novedades por atender"];
+  const series = [...(ve("mq.cumplimiento") ? [{ k: "mq", nombre: "Maquila: cumplimiento" }] : []), ...(ve("3pd.tiempos") ? [{ k: "tpd", nombre: "3PD: meta de muelle" }] : [])];
+  return `<div class="pano">
+    <div class="kpis">
+      ${grupos.length ? kpi("vehiculos", "camion", "Vehículos gestionados", num(total), tendencia(antes === null ? null : cambio(total, antes))) : ""}
+      ${x.ops.length ? kpi("operaciones", "bodega", "Operaciones activas", num(activas.length), `<small>${e(activas.map((o) => o.nombre).join(" + ") || "Ninguna")}</small>`) : ""}
+      ${kpi("alertas", "alerta", "Alertas activas", num(x.avisos.length), `<small>${x.avisos.length ? "Ver cuáles" : "Nada pendiente"}</small>`, x.avisos.length ? "naranja" : "")}
+      ${kpi("general", "check", "Cumplimiento general", g === null ? "Sin dato" : pct(Math.round(g)), g === null ? "" : x.general.partes.length === 1 && x.incompletas.length ? `<small>Solo ${x.general.partes[0].nombre}</small>` : `<i class="barrita"><i style="width:${Math.min(100, g)}%"></i></i>`, "verde")}
+      ${x.patio ? kpi("patio", "reloj", "Tiempo promedio en patio", dur(x.patio.promedio), tendencia(x.patio.diferencia, { unidad: " min", mejor: "bajar" })) : ""}
+    </div>
+    <div class="ops">${ve("mq.") ? tarjetaMaquila(d, x, perfil) : ""}${ve("3pd.") ? tarjeta3pd(d, x, perfil) : ""}</div>
+    <div class="bajos">
+      ${d.ev ? `<section class="evolucion"><header>${icono("barras")}<h2>Evolución del servicio</h2><div class="opciones" role="group" aria-label="Días de la evolución">${[7, 30, 90].map((n) => `<button type="button" data-poner="dias=${n}" aria-pressed="${n === dias}">${n} días</button>`).join("")}</div></header>
+        ${hay(d.ev) ? lineas(d.ev.puntos, series) : vacio(d.ev.error.message)}</section>` : ""}
+      <section class="novedades"><header>${icono("campana")}<h2>Novedades que requieren atención</h2><button type="button" class="enlace" data-dialogo="alertas">Ver todas</button></header>${x.avisos.length ? x.avisos.slice(0, 3).map(itemNovedad).join("") : vacio("No hay novedades en este momento.")}</section>
+      <button type="button" class="control ${control[0]}" data-dialogo="${!serios && fallas ? "conexion" : "alertas"}">${ESCENA}<span class="control-texto">${icono(control[1])}<b>${control[2]}</b><small>${control[3]}</small></span></button>
+    </div></div>`;
+}
+
+/* ---------- detalle de cada tarjeta ---------- */
+const tablaVehiculos = (filas, siVacia) => tabla([
+  { t: "Placa", v: (f) => `<b>${e(f.v.placa)}</b>` }, { t: "Operación", v: (f) => e(f.grupo) }, { t: "Tipo", v: (f) => `${e(f.v.tipo)}<small>${e(nombreTipologia(f.v, f.config))}</small>` },
+  { t: "Entrada", v: (f) => e(fechaHora(f.v.horaEntrada)) }, { t: "Salida", v: (f) => e(fechaHora(f.v.horaSalida)) }, { t: "Patio", c: "n", v: (f) => dur(tiempos(f.v).patio) }, { t: "Estado", v: (f) => situacionTexto(f.v) },
+], filas, siVacia);
+
+function dialogo(clave, d, { rango, perfil }) {
+  if (clave.startsWith("muelle:")) return hay(d.v) ? detalleMuelle(d.v, clave.slice(7), "3pd") : null;
+  const x = armar(d, rango);
+  const filas = [...(x.v3 ? x.v3.lista.map((v) => ({ v, grupo: "3PD", config: d.v.config })) : []), ...(x.vm ? x.vm.lista.map((v) => ({ v, grupo: "Maquila", config: d.vm.config })) : [])];
+  const cuando = rango.desde === rango.hasta ? `el ${fecha(rango.hasta)}` : `del ${fecha(rango.desde)} al ${fecha(rango.hasta)}`;
+  if (clave === "vehiculos") return { titulo: "Vehículos gestionados", nota: `Entraron ${cuando}. ${[x.v3 && `3PD: ${num(x.v3.entradas)}.`, x.vm && `Maquila: ${num(x.vm.entradas)}.`].filter(Boolean).join(" ")} No incluye cancelados ni vehículos sin canal.`, cuerpo: tablaVehiculos(filas.sort((a, b) => (a.v.horaEntrada < b.v.horaEntrada ? 1 : -1)), "No entró ningún vehículo en el periodo.") };
+  if (clave === "patio" && x.patio) return { titulo: "Tiempo promedio en patio", nota: `${num(x.patio.n)} vehículos que ya salieron y pasaron por patio, del que más esperó al que menos.`, cuerpo: tablaVehiculos(filas.filter((f) => f.v.horaSalida && tiempos(f.v).patio > 0).sort((a, b) => tiempos(b.v).patio - tiempos(a.v).patio), "Ningún vehículo terminado pasó por patio en el periodo.") };
+  if (clave === "operaciones") return { titulo: "Operaciones", nota: "Una operación está activa si tiene producción programada, entradas en el periodo o vehículos adentro.", cuerpo: `<div class="lista">${x.ops.map((o) => `<a class="item" href="#/${[...DE_MAQUILA, ...DE_3PD].find((s) => s.startsWith(`${o.grupo}.`) && perfil.secciones.includes(s))}"><span><b>${o.nombre}</b><small>${e(o.detalle)}</small></span>${estado(o.activa ? "bueno" : "normal", o.activa ? "Activa" : "Sin movimiento")}</a>`).join("")}</div>` };
+  if (clave === "general") return { titulo: "Cumplimiento general", nota: "Promedio simple de los indicadores que hay para el periodo.", cuerpo: x.general.partes.length ? `<div class="lista">${x.general.partes.map((p) => `<${perfil.secciones.includes(p.seccion) ? `a class="item" href="#/${p.seccion}"` : 'div class="item"'}><span><b>${p.nombre}</b><small>${e(p.detalle)}</small></span><strong>${e(pct(Math.round(p.valor)))}</strong></${perfil.secciones.includes(p.seccion) ? "a" : "div"}>`).join("")}</div>` : vacio("Todavía no hay producción ni salidas con meta en el periodo.") };
+  if (clave === "alertas") return { titulo: "Novedades que requieren atención", nota: x.avisos.length ? "Toque una para ir a su detalle." : "", cuerpo: x.avisos.length ? `<div class="lista">${x.avisos.map(itemNovedad).join("")}</div>` : vacio("No hay novedades en este momento.") };
+  if (clave === "conexion") return { titulo: "Información incompleta", nota: "", cuerpo: `<ul class="frases">${[...new Set(Object.values(d).filter((y) => y?.error).map((y) => y.error.message))].map((t) => `<li>${e(t)}</li>`).join("")}</ul>` };
+  return null;
+}
+
+export const panorama = { cargar, pintar, dialogo, recargaCon: ["dias"] };

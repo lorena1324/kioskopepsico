@@ -35,23 +35,22 @@
       <a href="#/panorama" class="marca" aria-label="Ir al panorama"><img src="/img/logo.webp" alt="" width="720" height="703"><strong>Kiosko PepsiCo</strong></a>
       <nav id="grupos" aria-label="Operaciones"></nav>
       <div class="derecha">
+        <form id="periodo" aria-label="Periodo">
+          <output id="actualizado"></output>
+          <span id="rango" hidden><input id="desde" type="date" aria-label="Desde"><input id="hasta" type="date" aria-label="Hasta"></span>
+          <select id="preset" aria-label="Periodo"><option value="hoy">Hoy</option><option value="ayer">Ayer</option><option value="7">Últimos 7 días</option><option value="mes">Este mes</option><option value="rango">Elegir fechas</option></select>
+        </form>
         <span id="reloj"></span>
-        <button id="rotar" type="button" aria-pressed="false">Rotar pantallas</button>
-        <button id="completa" type="button">Pantalla completa</button>
-        <div class="usuario"><b id="u-nombre"></b><span id="u-rol"></span></div>
-        <button id="salir" type="button">Cerrar sesión</button>
+        <details id="menu"><summary><b id="u-nombre"></b><span id="u-rol"></span></summary>
+          <div><button id="rotar" type="button" aria-pressed="false">Rotar pantallas</button><button id="completa" type="button">Pantalla completa</button><button id="salir" type="button">Cerrar sesión</button></div></details>
       </div>
     </header>
     <div class="barra-grupo" id="barra-grupo">
       <strong id="titulo-grupo"></strong>
       <nav id="secciones" aria-label="Secciones"></nav>
-      <form id="periodo" aria-label="Periodo">
-        <select id="preset" aria-label="Periodo"><option value="hoy">Hoy</option><option value="ayer">Ayer</option><option value="7">Últimos 7 días</option><option value="mes">Este mes</option><option value="rango">Elegir fechas</option></select>
-        <span id="rango" hidden><input id="desde" type="date" aria-label="Desde"><input id="hasta" type="date" aria-label="Hasta"></span>
-        <output id="actualizado"></output>
-      </form>
     </div>
     <main id="vista" tabindex="-1"></main>
+    <dialog id="dialogo" aria-labelledby="dialogo-titulo"><header><h2 id="dialogo-titulo"></h2><button type="button" id="dialogo-cerrar">Cerrar</button></header><p id="dialogo-nota"></p><div id="dialogo-cuerpo"></div></dialog>
   </div>
   <noscript>El kiosko necesita JavaScript activado.</noscript>
   <script type="module" src="/js/app.js"></script>

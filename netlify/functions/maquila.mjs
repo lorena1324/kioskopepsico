@@ -24,8 +24,13 @@ const RECURSOS = {
   cumplimiento: {
     seccion: "mq.cumplimiento", cuenta: "TABLEROS",
     leer: async (pedir, r) => {
-      const c = await pedir("/mfr/mensual", r);
+      const [c, dia] = await Promise.all([
+        pedir("/mfr/mensual", r),
+        // Los kilos solo los da el tablero del día; si no salen, el resto se muestra igual.
+        r.desde === r.hasta ? pedir("/mfr/dia", { fecha: r.hasta }).catch(() => null) : null,
+      ]);
       return {
+        kilos: dia?.mfr?.producidoKg ?? null,
         meta: c.meta, mfr: c.mfr, averias: c.averias, personas: c.personas, porDia: c.porDia,
         porTurno: c.porTurno ?? [], porArmado: c.porArmado ?? [], motivos: (c.motivos ?? []).slice(0, 8),
       };
@@ -38,6 +43,7 @@ const RECURSOS = {
       return {
         fecha: h.fechaOperativa,
         filas: h.total?.filas ?? [],
+        cierre: h.pepsico?.hayObjetivo ? h.pepsico.alCierreDeLaUltimaHora : null,
         totalMeta: h.total?.totalMetaCajas ?? 0, totalReal: h.total?.totalRealCajas ?? 0,
         productos: (h.productos ?? []).map((p) => ({ codigo: p.codigo, descripcion: p.descripcion, meta: p.totalMetaCajas, real: p.totalRealCajas })),
       };

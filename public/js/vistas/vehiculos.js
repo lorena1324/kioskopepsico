@@ -1,4 +1,4 @@
-import { e, num, pct, dur, fechaHora, estado, cifra, cifras, panel, tabla, vacio, falla } from "../ui.js";
+import { e, num, pct, dur, fechaHora, estado, cifra, cifraFiltro, cifras, panel, tabla, vacio, falla } from "../ui.js";
 import { columnas, barras, reparto } from "../graficas.js";
 import { juntar } from "./maquila.js";
 import { aFecha, cumpleMeta, delPeriodo, desfaseCita, enMuelle, enPatio, metaMuelle, muelles, noLlego, nombreTipologia, operativos, promedio, promedioLugar, resumenCitas, situacion, tiempos, tramoCita, TRAMOS } from "../calculo.js";
@@ -18,11 +18,19 @@ export function tableroMuelles(d, canal) {
     if (v) {
       const s = situacion(v, d.config);
       const av = Math.max(0, Math.min(100, Number(v.avance) || 0));
-      return `<li class="ocupado ${s.nivel}"><b class="n">${e(n)}</b><strong>${e(v.placa)}</strong><span>${e([v.avanceTipo || v.tipo, nombreTipologia(v, d.config)].filter(Boolean).join(", "))}</span>
+      return `<li class="ocupado ${s.nivel}" tabindex="0" role="button" data-dialogo="muelle:${e(n)}"><b class="n">${e(n)}</b><strong>${e(v.placa)}</strong><span>${e([v.avanceTipo || v.tipo, nombreTipologia(v, d.config)].filter(Boolean).join(", "))}</span>
         <div class="avance" style="--p:${av}%"><i></i></div><span>${av} % de avance</span>${estado(s.nivel, `${dur(s.min)}${s.meta ? ` de ${dur(s.meta)}` : ""}`)}${v.sinCabezote ? "<small>Sin cabezote</small>" : ""}${v.canal === "Otro" ? "<small>Sin canal</small>" : ""}</li>`;
     }
     return otro ? `<li class="otro"><b class="n">${e(n)}</b><strong>Ocupado</strong><span>${canal === "mq" ? "Otro canal" : "Vehículo de Maquila"}</span></li>` : `<li class="libre"><b class="n">${e(n)}</b><strong>Libre</strong></li>`;
   }).join("")}</ol>`;
+}
+
+/* Lo que se ve al tocar un muelle, aquí y en el panorama. */
+export function detalleMuelle(datos, n, canal) {
+  const m = muelles(datos).find((y) => y.n === n);
+  if (!m?.vehiculo) return { titulo: `Muelle ${n}`, nota: "", cuerpo: vacio(m?.otro ? (canal === "mq" ? "Ocupado por un vehículo del otro canal." : "Ocupado por un vehículo de Maquila.") : "Está libre.") };
+  const v = m.vehiculo, s = situacion(v, datos.config), t = tiempos(v), dato = (a, b) => `<div><dt>${e(a)}</dt><dd>${b}</dd></div>`;
+  return { titulo: `Muelle ${n}: ${v.placa}`, nota: "", cuerpo: `<dl class="ficha-vehiculo">${dato("Operación", e(v.avanceTipo || v.tipo))}${dato("Vehículo", e(nombreTipologia(v, datos.config) || "Sin tipología"))}${dato("Avance", `${num(Number(v.avance) || 0)} %`)}${dato("Entrada", e(fechaHora(v.horaEntrada)))}${dato("Cita", e(v.programado ? fechaHora(v.horaProgramacion) : "Sin cita"))}${dato("En patio", dur(t.patio))}${dato("En muelle", dur(t.muelle))}${dato("Meta de muelle", s.meta ? dur(s.meta) : "Sin meta")}${dato("Estado", estado(s.nivel, TEXTO_NIVEL[s.nivel]))}</dl>` };
 }
 
 const tablaPatio = (d, lista) => tabla([
@@ -33,6 +41,7 @@ const tablaPatio = (d, lista) => tabla([
 
 const muellesVista = {
   sinPeriodo: true,
+  dialogo: (clave, { d }) => (d.error ? null : detalleMuelle(d, clave.slice(7), "3pd")),
   cargar: (api, r) => juntar({ d: api.vehiculos("3pd", r) }),
   pintar({ d }) {
     if (d.error) return falla(d.error);
@@ -69,6 +78,7 @@ function filtrar(d, f, canalInicial) {
 
 function listado(segmento, titulo, canalInicial) {
   return {
+    dialogo: (clave, { d }) => (d.error ? null : detalleMuelle(d, clave.slice(7), segmento)),
     cargar: (api, r) => juntar({ d: api.vehiculos(segmento, r) }),
     pintar({ d }, { filtros: f }) {
       if (d.error) return falla(d.error);
@@ -77,9 +87,9 @@ function listado(segmento, titulo, canalInicial) {
       const opcion = (v, t, actual) => `<option value="${v}" ${actual === v ? "selected" : ""}>${t}</option>`;
       const canal = f.canal ?? canalInicial;
       return `<div class="rejilla"><section class="panel ancho">${cifras(
-        cifra("Entradas", num(operativos(entraron).length)), cifra("Salidas", num(operativos(entraron).filter((v) => v.horaSalida).length)), cifra("Adentro ahora", num(base.filter((v) => !v.horaSalida).length)),
+        cifra("Entradas", num(operativos(entraron).length)), cifraFiltro("Salidas", num(operativos(entraron).filter((v) => v.horaSalida).length), "estado=salio", f.estado === "salio"), cifraFiltro("Adentro ahora", num(base.filter((v) => !v.horaSalida).length), "estado=dentro", f.estado === "dentro"),
         cifra("Cargues", num(entraron.filter((v) => v.tipo === "Cargue" && !v.cancelado).length)), cifra("Descargues", num(entraron.filter((v) => v.tipo === "Descargue" && !v.cancelado).length)),
-        cifra("Cargue y descargue", num(entraron.filter((v) => v.tipo === "Ambos" && !v.cancelado).length)), cifra("Cancelados", num(entraron.filter((v) => v.cancelado).length)))}</section>
+        cifra("Cargue y descargue", num(entraron.filter((v) => v.tipo === "Ambos" && !v.cancelado).length)), cifraFiltro("Cancelados", num(entraron.filter((v) => v.cancelado).length), "estado=cancelado", f.estado === "cancelado"))}</section>
       ${segmento === "mq" ? panel("Muelles con vehículos de Maquila", tableroMuelles(d, "mq"), { clase: "ancho" }) : ""}
       ${panel(titulo, `<div class="filtros"><input type="search" data-filtro="texto" value="${e(f.texto || "")}" placeholder="Buscar placa" aria-label="Buscar placa">
         <select data-filtro="estado" aria-label="Estado">${opcion("", "Todos", f.estado || "")}${opcion("dentro", "Adentro ahora", f.estado)}${opcion("salio", "Ya salieron", f.estado)}${opcion("cancelado", "Cancelados", f.estado)}</select>

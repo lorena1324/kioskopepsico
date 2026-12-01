@@ -53,6 +53,14 @@ Las claves van solo en Netlify: nunca en el código ni en un chat. Mientras falt
 
 Quitar "Puede entrar" le cierra el kiosko de inmediato. No cambia su acceso a RECEPCION-INLO.
 
+## Panorama
+Es el resumen. Cada tarjeta se puede tocar: las de arriba y los muelles abren su detalle; las demás llevan a su sección de Maquila o 3PD.
+- **Vehículos gestionados**: entradas 3PD y MQ del periodo, sin cancelados ni vehículos sin canal.
+- **Cumplimiento general**: promedio simple del cumplimiento de Maquila y la meta de muelle de 3PD.
+- **Anillos y evolución**: en Maquila, cajas fabricadas contra programadas; en 3PD, vehículos que cumplieron su meta de muelle.
+- **Las flechas** comparan con el periodo anterior de igual duración. Si incluye hoy, los vehículos se comparan hasta esta misma hora y Maquila no se compara, porque el día va a medias.
+- **Novedades**: alta, media o baja según la gravedad. El día en curso de Maquila se juzga contra la meta acumulada a la última hora.
+
 ## Cómo cuenta
 - El día va de 6:00 a 6:00, igual que en las dos aplicaciones.
 - Cumplimiento, averías, remisiones e inventario los calcula Maquila. El kiosko solo los muestra.

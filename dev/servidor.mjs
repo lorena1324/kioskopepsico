@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import maquila from "../netlify/functions/maquila.mjs";
 
 const raiz = fileURLToPath(new URL("..", import.meta.url));
+try { process.loadEnvFile(join(raiz, ".env")); } catch { /* sin .env: Maquila queda sin conectar */ }
 const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".webp": "image/webp", ".png": "image/png" };
 const puerto = Number(process.env.PORT) || 3200;
 

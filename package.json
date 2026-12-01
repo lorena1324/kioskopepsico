@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "node dev/servidor.mjs",
+    "probar-maquila": "node dev/probar-maquila.mjs",
     "test": "node --test pruebas/"
   }
 }

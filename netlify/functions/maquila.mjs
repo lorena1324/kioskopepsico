@@ -8,13 +8,14 @@
    GET /api/maquila/<recurso>?desde=AAAA-MM-DD&hasta=AAAA-MM-DD
 
    Variables (Netlify → Site configuration → Environment variables):
-     MQ_API_URL                 https://<servicio>.onrender.com   (sin /api)
+     MQ_API_URL                 (opcional) otra dirección de Maquila, sin /api
      MQ_DOCUMENTO, MQ_CLAVE     cuenta con rol PANTALLA_TV
      MQ_REM_DOCUMENTO, MQ_REM_CLAVE   (opcional) cuenta con rol CONSULTA, para remisiones
    ========================================================= */
 
 import { SUPABASE_URL, SUPABASE_CLAVE } from "../../public/js/config.js";
 
+const MQ_DIRECCION = "https://proyecto-mq.netlify.app"; // pública; reenvía /api al backend en Render
 const DIAS_MAXIMO = 93;
 const COPIA_MS = 30_000;
 const ESPERA_TRAS_FALLO_MS = 120_000; // Maquila bloquea tras 8 intentos en 15 min: no insistir
@@ -123,8 +124,7 @@ function credenciales(cuenta) {
 }
 
 const base = () => {
-  const u = (process.env.MQ_API_URL ?? "").trim().replace(/\/+$/, "");
-  if (!u) throw new Falla(503, "MQ_SIN_CONFIGURAR", "Maquila todavía no está conectada al kiosko.");
+  const u = (process.env.MQ_API_URL || MQ_DIRECCION).trim().replace(/\/+$/, "");
   return `${u}/api`;
 };
 

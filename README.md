@@ -39,7 +39,7 @@ En el aplicativo de Maquila, **Usuarios**, cree dos cuentas nuevas solo para el 
 
 | Variable | Valor |
 |---|---|
-| `MQ_API_URL` | Dirección del backend de Maquila en Render, sin `/api` |
+| `MQ_API_URL` | Opcional. Ya viene `https://proyecto-mq.netlify.app`; solo se pone si cambia |
 | `MQ_DOCUMENTO` y `MQ_CLAVE` | La cuenta Pantalla |
 | `MQ_REM_DOCUMENTO` y `MQ_REM_CLAVE` | La cuenta Consulta |
 
@@ -64,4 +64,5 @@ Quitar "Puede entrar" le cierra el kiosko de inmediato. No cambia su acceso a RE
 ## En el equipo
 - `npm run dev` y abrir http://localhost:3200
 - Con datos inventados: http://localhost:3200/?ejemplo. El correo es el rol (por ejemplo `pepsico@x.test`); la contraseña, cualquiera.
+- Para ver Maquila en el equipo: complete `.env` (copia de `.env.example`) y reinicie. `npm run probar-maquila` dice qué falta.
 - `npm test` corre las pruebas.

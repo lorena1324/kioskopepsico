@@ -4,6 +4,11 @@
 export const SUPABASE_URL = "https://kihpfbxgdjnwkhsobpez.supabase.co";
 export const SUPABASE_CLAVE = "sb_publishable_zSUQYGfgS74jbb1JfcBbkg_Q2BkgsIH";
 
+/* Posiciones de almacenamiento que J3 ofrece a PepsiCo. Las ocupadas salen del WMS (supabase/functions/kiosko-ocupacion). */
+export const POSICIONES_J3 = 1852;
+/* Nombre con el que quedó publicada la función en Supabase. */
+export const FUNCION_OCUPACION = "kiosko-ocupacion";
+
 /* `permiso`: la vista usa la visión de otra sección; no se asigna aparte. */
 export const SECCIONES = {
   "mq.capacidad": { grupo: "mq", nombre: "Capacidad", detalle: "Capacidad, programado y realizado", permiso: "mq.cumplimiento" },

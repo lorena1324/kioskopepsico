@@ -1,5 +1,5 @@
 /* Única salida del kiosko: Supabase (sesión y 3PD) y el puente de Maquila. */
-import { SUPABASE_URL, SUPABASE_CLAVE } from "./config.js";
+import { SUPABASE_URL, SUPABASE_CLAVE, FUNCION_OCUPACION, POSICIONES_J3 } from "./config.js";
 
 const LLAVE = "kiosko_sesion";
 let sesion = leer();
@@ -134,6 +134,16 @@ export const api = {
   vehiculos: (segmento, { desde, hasta }) => rpc("kiosko_vehiculos", { segmento, desde, hasta }),
 
   maquila: (recurso, { desde, hasta }) => encolar(recurso, desde, hasta),
+
+  /* Posiciones de J3: las ocupadas vienen del WMS; el total, de config.js. */
+  async almacenamiento() {
+    const r = await pedir(`${SUPABASE_URL}/functions/v1/${FUNCION_OCUPACION}`, { headers: { apikey: SUPABASE_CLAVE, Authorization: `Bearer ${await token()}` } });
+    const d = await r.json().catch(() => null);
+    if (r.status === 404) throw new ErrorKiosko("SIN_INSTALAR", "Falta publicar en Supabase la función de ocupación de la bodega.");
+    if (r.status === 401) { olvidar(); throw new ErrorKiosko("SESION", "La sesión venció. Inicie sesión de nuevo."); }
+    if (!r.ok || !d || typeof d.ocupadas !== "number") throw new ErrorKiosko(d?.codigo || "ERROR", d?.mensaje || "No se pudo leer la ocupación de la bodega.");
+    return { total: POSICIONES_J3, ocupadas: d.ocupadas, libres: POSICIONES_J3 - d.ocupadas, pct: (d.ocupadas / POSICIONES_J3) * 100, consultadoEn: d.consultadoEn, truncado: !!d.truncado };
+  },
 
   usuarios: () => rpc("kiosko_admin_lista"),
   guardarUsuario: (u) => rpc("kiosko_admin_guardar", { usuario: u.id, nuevo_nombre: u.nombre, nuevo_rol: u.rol, nuevas_secciones: u.secciones, nuevo_activo: u.activo }),

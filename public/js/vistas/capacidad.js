@@ -4,6 +4,7 @@ import { barras, columnas } from "../graficas.js";
 import { icono } from "../iconos.js";
 import { juntar } from "./maquila.js";
 import { dialogoJ3, situacionTexto } from "./vehiculos.js";
+import { dialogoAlmacen } from "./inicio.js";
 import { diaOperativo, metaMuelle, nombreTipologia, sumarDias, tiempos } from "../calculo.js";
 import { capacidad3pd, capacidadMaquila, meses3pd, mesesMaquila, tramosDeMeses } from "../capacidad.js";
 
@@ -108,6 +109,7 @@ const tpd = {
   cargar: (api, r, { perfil }) => juntar({
     v: api.vehiculos("3pd", r),
     previos: vispera(api, r, perfil),
+    alm: api.almacenamiento(),
     ...(perfil.secciones.includes("mq.vehiculos") ? { vm: api.vehiculos("mq", r) } : {}),
     meses: guardado(`3pd${r.hasta}`, () => Promise.all(tramosDeMeses(r.hasta).map((t) => api.vehiculos("3pd", t))).then((l) => {
       const unicos = new Map(l.flatMap((x) => x.vehiculos).map((x) => [x.id, x])); // los activos vienen en todos los tramos
@@ -121,6 +123,7 @@ const tpd = {
     return `<div class="hoja">${cabecera("Capacidad y despachos", "3PD, bodega J3", cuando(rango))}
       <div class="kpis">
         ${kpi("bodega", "Ocupación J3 ahora", ent(k.j3.pct), `${num(k.j3.ocupados)} de ${num(k.j3.total)} muelles`, "j3")}
+        ${d.alm && !d.alm.error ? kpi("caja", "Posiciones ocupadas", ent(d.alm.pct), `${num(d.alm.ocupadas)} de ${num(d.alm.total)}, ${num(d.alm.libres)} libres`, "almacen") : kpi("caja", "Posiciones ocupadas", "Sin dato", "sin conexión con el WMS", "almacen")}
         ${kpi("reloj", "Ocupación del periodo", ent(k.muelles.general), conMq ? "muelles, 3PD y Maquila" : "muelles, solo 3PD", "ocupacion")}
         ${kpi("calendario", "Capacidad diaria usada", k.usoDiario === null ? "Sin configurar" : ent(k.usoDiario), k.capacidad ? `${dec(k.entradas / dias)} de ${num(k.capacidad)} vehículos` : "", "capacidad")}
         ${kpi("camion", "Vehículos despachados", num(k.despachados), `de ${num(k.entradas)} que entraron`, "despachados")}
@@ -147,6 +150,7 @@ const tpd = {
     if (clave === "despachados") return { titulo: "Vehículos despachados", nota: `${num(k.despachados)} de ${num(k.entradas)} que entraron.`, cuerpo: lista(k.lista.filter((v) => v.horaSalida), "Todavía no se ha despachado ninguno.") };
     if (clave === "muelle") return { titulo: "Meta de muelle", nota: "Los que pasaron su meta, del que más tardó al que menos.", cuerpo: lista(k.lista.filter((v) => v.horaSalida && metaMuelle(v, conf) && tiempos(v).muelle > metaMuelle(v, conf)).sort((a, b) => tiempos(b).muelle - tiempos(a).muelle), "Todos cumplieron su meta.") };
     if (clave === "j3") return dialogoJ3(d.v);
+    if (clave === "almacen") return dialogoAlmacen(d.alm);
     if (clave === "ocupacion") return { titulo: "Ocupación del periodo", nota: "Tiempo con vehículo sobre el tiempo transcurrido. Dos vehículos a la vez en el mismo muelle cuentan una sola vez.", cuerpo: tabla([{ t: "Muelle", v: (m) => `<b>${e(m.n)}</b>` }, { t: "Tiempo ocupado", c: "n", v: (m) => dur(m.minutos) }, { t: "Ocupación", c: "n", v: (m) => ent(m.ocupacion) }], k.muelles.lista, "") };
     if (clave === "capacidad") return { titulo: "Capacidad de la bodega", nota: "Se configura en RECEPCION-INLO, en la configuración de J3.", cuerpo: `<dl class="ficha-vehiculo"><div><dt>Capacidad diaria</dt><dd>${k.capacidad ? `${num(k.capacidad)} vehículos` : "Sin configurar"}</dd></div><div><dt>Promedio por día</dt><dd>${dec(k.entradas / k.porDia.length)} vehículos</dd></div><div><dt>Pico adentro a la vez</dt><dd>${num(k.pico)} vehículos</dd></div><div><dt>Muelles</dt><dd>${num(k.muelles.lista.length)}</dd></div></dl>` };
     if (clave.startsWith("inc:")) { const x = k.inconvenientes.find((y) => y.clave === clave.slice(4)); return x ? { titulo: x.nombre, nota: "", cuerpo: lista(x.lista, "", ["cancelado", "nollego"].includes(x.clave)) } : null; }

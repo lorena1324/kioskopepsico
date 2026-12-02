@@ -62,7 +62,7 @@ export function anillo(valor, nombre, chico = false) {
 
 /* Líneas por día, en porcentaje y un solo eje. Los días sin dato cortan la línea: no se rellenan. */
 export function lineas(puntos, series) {
-  const W = 620, alto = 152, izq = 46, der = 14, arr = 12, aba = 28, n = puntos.length;
+  const W = 620, alto = 135, izq = 46, der = 14, arr = 12, aba = 28, n = puntos.length;
   const valores = puntos.flatMap((p) => series.map((s) => p[s.k])).filter((v) => v !== null && v !== undefined);
   if (!valores.length) return '<p class="vacio">No hay datos en estos días.</p>';
   const max = Math.max(100, Math.ceil(Math.max(...valores) / 25) * 25), min = Math.max(0, Math.min(50, Math.floor(Math.min(...valores) / 25) * 25));

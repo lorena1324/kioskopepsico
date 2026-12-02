@@ -35,7 +35,7 @@ async function cargar(api, r, { perfil, filtros }) {
   if (ve("mq.remisiones")) p.r = api.maquila("remisiones", r);
   if (ve("mq.inventario")) p.i = api.maquila("inventario", r);
   if (ve("mq.vehiculos")) { p.vm = api.vehiculos("mq", r); p.vmAntes = api.vehiculos("mq", antes); }
-  if (ve("3pd.")) { p.v = api.vehiculos("3pd", r); p.vAntes = api.vehiculos("3pd", antes); }
+  if (ve("3pd.")) { p.v = api.vehiculos("3pd", r); p.vAntes = api.vehiculos("3pd", antes); p.alm = api.almacenamiento(); }
   if (cerrado(r)) { // un día a medias no se compara con uno completo
     if (p.c) p.cAntes = api.maquila("cumplimiento", antes);
     if (p.a) p.aAntes = api.maquila("averias", antes);
@@ -66,7 +66,10 @@ function tendencia(n, { unidad = " %", mejor = "subir", neutro = false } = {}) {
 const kpi = (clave, ic, titulo, valor, extra = "", clase = "") =>
   `<button type="button" class="kpi ${clase}" data-dialogo="${clave}">${icono(ic)}<span class="kpi-t">${e(titulo)}</span><span class="kpi-v"><b>${e(valor)}</b>${extra}</span></button>`;
 
-const kpiJ3 = (j) => kpi("j3", "bodega", "Ocupación J3 ahora", pct(Math.round(j.pct)), `<small>${num(j.ocupados)} de ${num(j.total)} muelles</small><i class="barrita azul"><i style="width:${j.pct}%"></i></i>`);
+const kpiJ3 = (j) => kpi("j3", "bodega", "Muelles J3 ahora", pct(Math.round(j.pct)), `<small>${num(j.ocupados)} de ${num(j.total)} ocupados</small><i class="barrita azul"><i style="width:${j.pct}%"></i></i>`);
+
+/* Posiciones de la bodega: es lo de ahora, no depende del periodo. */
+const kpiAlmacen = (a) => kpi("almacen", "caja", "Posiciones J3", pct(Math.round(a.pct)), `<small title="${num(a.libres)} libres">${num(a.ocupadas)} de ${num(a.total)} ocupadas</small><i class="barrita azul"><i style="width:${Math.min(100, a.pct)}%"></i></i>`);
 
 const renglon = (seccion, ic, titulo, valor, extra = "", nota = "") =>
   `<a class="renglon" href="#/${seccion}">${icono(ic)}<span>${e(titulo)}${nota ? `<small>${e(nota)}</small>` : ""}</span><b>${e(valor)}</b>${extra}</a>`;
@@ -142,7 +145,8 @@ function pintar(d, { perfil, rango, filtros }) {
       ${kpi("alertas", "alerta", "Alertas activas", num(x.avisos.length), `<small>${x.avisos.length ? "Ver cuáles" : "Nada pendiente"}</small>`, x.avisos.length ? "naranja" : "")}
       ${kpi("general", "check", "Cumplimiento general", g === null ? "Sin dato" : pct(Math.round(g)), g === null ? "" : x.general.partes.length === 1 && x.incompletas.length ? `<small>Solo ${x.general.partes[0].nombre}</small>` : `<i class="barrita"><i style="width:${Math.min(100, g)}%"></i></i>`, "verde")}
       ${hay(d.v) && perfil.secciones.includes("3pd.muelles") ? kpiJ3(ocupacionJ3(d.v)) : ""}
-      ${x.patio ? kpi("patio", "reloj", "Tiempo promedio en patio", dur(x.patio.promedio), tendencia(x.patio.diferencia, { unidad: " min", mejor: "bajar" })) : ""}
+      ${d.alm ? (hay(d.alm) ? kpiAlmacen(d.alm) : kpi("almacen", "caja", "Posiciones J3", "Sin dato", "<small>Sin conexión con el WMS</small>")) : ""}
+      ${x.patio ? kpi("patio", "reloj", "Espera en patio", dur(x.patio.promedio), tendencia(x.patio.diferencia, { unidad: " min", mejor: "bajar" })) : ""}
     </div>
     <div class="ops">${ve("mq.") ? tarjetaMaquila(d, x, perfil) : ""}${ve("3pd.") ? tarjeta3pd(d, x, perfil) : ""}</div>
     ${hay(d.v) && perfil.secciones.includes("3pd.muelles") ? anden(d.v) : ""}
@@ -159,8 +163,16 @@ const tablaVehiculos = (filas, siVacia) => tabla([
   { t: "Entrada", v: (f) => e(fechaHora(f.v.horaEntrada)) }, { t: "Salida", v: (f) => e(fechaHora(f.v.horaSalida)) }, { t: "Patio", c: "n", v: (f) => dur(tiempos(f.v).patio) }, { t: "Estado", v: (f) => situacionTexto(f.v) },
 ], filas, siVacia);
 
+export function dialogoAlmacen(a) {
+  if (a.error) return { titulo: "Posiciones de J3", nota: "", cuerpo: `<ul class="frases"><li>${e(a.error.message)}</li></ul>` };
+  const dato = (t, v) => `<div><dt>${e(t)}</dt><dd>${e(v)}</dd></div>`;
+  return { titulo: `Posiciones de J3: ${pct(Math.round(a.pct))} ocupadas`, nota: `Las ocupadas salen del saldo de inventario del WMS (Iztech): ubicaciones de J3 con mercancía. Leído a las ${new Date(a.consultadoEn).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", hour12: false })}.${a.truncado ? " El inventario era muy grande y se leyó solo una parte." : ""}`,
+    cuerpo: `<dl class="ficha-vehiculo">${dato("Posiciones ofrecidas", num(a.total))}${dato("Ocupadas", num(a.ocupadas))}${dato("Libres", num(a.libres))}${dato("Ocupación", pct(Math.round(a.pct)))}</dl>` };
+}
+
 function dialogo(clave, d, { rango, perfil }) {
   if (clave === "j3") return hay(d.v) ? dialogoJ3(d.v) : null;
+  if (clave === "almacen") return d.alm ? dialogoAlmacen(d.alm) : null;
   if (clave.startsWith("muelle:")) return hay(d.v) ? detalleMuelle(d.v, clave.slice(7), "3pd") : null;
   const x = armar(d, rango);
   const filas = [...(x.v3 ? x.v3.lista.map((v) => ({ v, grupo: "3PD", config: d.v.config })) : []), ...(x.vm ? x.vm.lista.map((v) => ({ v, grupo: "Maquila", config: d.vm.config })) : [])];

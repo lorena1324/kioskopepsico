@@ -94,10 +94,10 @@ export async function leerOcupacion(token) {
 }
 
 /* ¿Quién pide? Su propia sesión responde: el kiosko decide qué ve cada quien. */
-async function puede(autorizacion) {
+async function puede(autorizacion, apikey) {
   const r = await fetch(Deno.env.get("SUPABASE_URL") + "/rest/v1/rpc/kiosko_perfil", {
     method: "POST", body: "{}",
-    headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY"), Authorization: autorizacion, "Content-Type": "application/json" },
+    headers: { apikey: apikey || Deno.env.get("SUPABASE_ANON_KEY"), Authorization: autorizacion, "Content-Type": "application/json" },
   });
   if (!r.ok) return null;
   const p = await r.json();
@@ -113,7 +113,7 @@ if (globalThis.Deno?.serve) Deno.serve(async (req) => {
     if (!token) return responder({ codigo: "SIN_CONFIGURAR", mensaje: "Falta el secreto IZTECH_TOKEN en Supabase." }, 500);
     const autorizacion = req.headers.get("Authorization") || "";
     if (!/^Bearer \S+$/.test(autorizacion)) return responder({ codigo: "SESION", mensaje: "Inicie sesión." }, 401);
-    const p = await puede(autorizacion);
+    const p = await puede(autorizacion, req.headers.get("apikey"));
     if (p === null) return responder({ codigo: "SESION", mensaje: "La sesión venció. Inicie sesión de nuevo." }, 401);
     if (!p) return responder({ codigo: "SIN_VISION", mensaje: "Su usuario no tiene visión de 3PD." }, 403);
 

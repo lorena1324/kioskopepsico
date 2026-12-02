@@ -4,7 +4,7 @@ import { anillo, lineas } from "../graficas.js";
 import { icono, muelleSvg } from "../iconos.js";
 import { juntar } from "./maquila.js";
 import { detalleMuelle, dialogoJ3, situacionTexto } from "./vehiculos.js";
-import { diaOperativo, enMuelle, enPatio, nombreTipologia, resumenCitas, situacion, sumarDias, tiempos } from "../calculo.js";
+import { conOtroCanal, diaOperativo, enMuelle, enPatio, nombreTipologia, resumenCitas, situacion, sumarDias, tiempos } from "../calculo.js";
 import { ocupacionJ3 } from "../capacidad.js";
 import { POSICIONES_J3 } from "../config.js";
 import { cambio, cumplimientoGeneral, estadoMaquila, evolucion, novedades, patioGeneral, rangoPrevio, vehiculosDe } from "../resumen.js";
@@ -120,10 +120,11 @@ function tarjeta3pd(d, x, perfil) {
 /* El andén de J3 ahora mismo: cada puerta abre su detalle. */
 function anden(datos) {
   const j = ocupacionJ3(datos), patio = datos.vehiculos.filter((v) => v.canal === "3PD" && enPatio(v)).length;
-  const puertas = j.lista.map(({ n, vehiculo: v, otro, ocupado }) => {
-    const s = v ? situacion(v, datos.config) : null;
-    const texto = v ? `Muelle ${n}: ${v.placa}, ${dur(s.min)}` : otro ? `Muelle ${n}: vehículo de Maquila` : `Muelle ${n}: libre`;
-    return `<button type="button" class="muelle ${v ? s.nivel : otro ? "otro" : "libre"}" data-grupo="${otro && !v ? "mq" : "3pd"}" data-dialogo="muelle:${e(n)}" data-tip="${e(texto)}" aria-label="${e(texto)}"><b class="num">${e(n)}</b>${muelleSvg(ocupado)}<strong>${v ? e(v.placa) : otro ? "Maquila" : "Libre"}</strong><small>${v ? `${e(dur(s.min))}` : "&nbsp;"}</small></button>`;
+  const puertas = j.lista.map(({ n, vehiculo: v, otro, ajeno: a, ocupado }) => {
+    const s = v ? situacion(v, datos.config) : null, sa = a ? situacion(a, datos.config) : null;
+    const texto = v ? `Muelle ${n}: ${v.placa}, ${dur(s.min)}` : a ? `Muelle ${n}: ${a.placa}, de Maquila, ${dur(sa.min)}` : otro ? `Muelle ${n}: vehículo de Maquila` : `Muelle ${n}: libre`;
+    const clase = v ? s.nivel : a ? `otro ${sa.nivel}` : otro ? "otro" : "libre";
+    return `<button type="button" class="muelle ${clase}" data-grupo="${otro && !v ? "mq" : "3pd"}" data-dialogo="muelle:${e(n)}" data-tip="${e(texto)}" aria-label="${e(texto)}"><b class="num">${e(n)}</b>${muelleSvg(ocupado)}<strong>${v ? e(v.placa) : a ? e(a.placa) : otro ? "Maquila" : "Libre"}</strong><small>${v ? e(dur(s.min)) : a ? `Maquila, ${e(dur(sa.min))}` : "&nbsp;"}</small></button>`;
   }).join("");
   return `<section class="anden"><header><h2>Muelles de J3 ahora</h2><p>${num(j.ocupados)} de ${num(j.total)} ocupados, ${num(patio)} de 3PD en patio</p><ul class="clave"><li class="bueno">Menos de 4 h</li><li class="malo">4 h o más</li><li class="otro">Maquila</li></ul><a class="enlace" href="#/3pd.muelles">Ver muelles y patio</a></header><div class="puertas" style="--n:${j.total}">${puertas}</div></section>`;
 }
@@ -150,7 +151,7 @@ function pintar(d, { perfil, rango, filtros }) {
       ${x.patio ? kpi("patio", "reloj", "Espera en patio", dur(x.patio.promedio), tendencia(x.patio.diferencia, { unidad: " min", mejor: "bajar" })) : ""}
     </div>
     <div class="ops">${ve("mq.") ? tarjetaMaquila(d, x, perfil) : ""}${ve("3pd.") ? tarjeta3pd(d, x, perfil) : ""}</div>
-    ${hay(d.v) && perfil.secciones.includes("3pd.muelles") ? anden(d.v) : ""}
+    ${hay(d.v) && perfil.secciones.includes("3pd.muelles") ? anden(conOtroCanal(d.v, d.vm)) : ""}
     <div class="bajos">
       ${d.ev ? `<section class="evolucion"><header><h2>Evolución del servicio</h2><div class="opciones" role="group" aria-label="Días de la evolución">${[7, 30, 90].map((n) => `<button type="button" data-poner="dias=${n}" aria-pressed="${n === dias}">${n} días</button>`).join("")}</div></header>
         ${hay(d.ev) ? lineas(d.ev.puntos, series) : vacio(d.ev.error.message)}</section>` : ""}
@@ -169,16 +170,20 @@ export const totalDe = (v) => (v && !v.error && Number(v.config?.posicionesTotal
 export const totalPosiciones = (lectura) => lectura.then((v) => Number(v.config?.posicionesTotales) || undefined, () => undefined);
 
 export function dialogoAlmacen(a) {
-  if (a.error) return { titulo: "Posiciones de J3", nota: "Las ubicaciones totales salen de RECEPCION-INLO (Configuración, Ocupación de bodega). Las ocupadas, del inventario del WMS.", cuerpo: `<ul class="frases"><li>${e(a.error.message)}</li></ul>` };
+  if (a.error) return { titulo: "Posiciones de J3", nota: "Las ubicaciones totales salen de RECEPCION-INLO (Configuración, Ocupación de bodega). Las ocupadas, del inventario de Iztech.", cuerpo: `<ul class="frases"><li>${e(a.error.message)}</li></ul>` };
   const dato = (t, v) => `<div><dt>${e(t)}</dt><dd>${e(v)}</dd></div>`;
-  return { titulo: `Posiciones de J3: ${pct(Math.round(a.pct))} ocupadas`, nota: `Las ocupadas salen del saldo de inventario del WMS (Iztech): ubicaciones de J3 con mercancía. Leído a las ${new Date(a.consultadoEn).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", hour12: false })}.${a.truncado ? " El inventario era muy grande y se leyó solo una parte." : ""}`,
-    cuerpo: `<dl class="ficha-vehiculo">${dato("Posiciones ofrecidas", num(a.total))}${dato("Ocupadas", num(a.ocupadas))}${dato("Libres", num(a.libres))}${dato("Ocupación", pct(Math.round(a.pct)))}</dl>` };
+  const secciones = Object.entries(a.porSeccion || {}).sort((x, y) => y[1] - x[1]);
+  const corte = a.fecha ? `corte del ${fecha(a.fecha)}` : "último corte";
+  return { titulo: `Posiciones de J3: ${pct(Math.round(a.pct))} ocupadas`,
+    nota: `Ubicaciones totales: RECEPCION-INLO (Configuración, Ocupación de bodega). Ocupadas: estibas de J3 en las secciones de almacenamiento del inventario de Iztech, ${corte}.${a.ocupadas > a.total ? " Hay más estibas que posiciones configuradas: revise las ubicaciones totales en RECEPCION-INLO." : ""}${a.truncado ? " El inventario era muy grande y se leyó solo una parte." : ""}`,
+    cuerpo: `<dl class="ficha-vehiculo">${dato("Ubicaciones totales", num(a.total))}${dato("Ocupadas", num(a.ocupadas))}${dato("Libres", num(a.libres))}${dato("Ocupación", pct(Math.round(a.pct)))}</dl>${secciones.length ? tabla([
+      { t: "Sección del inventario", v: ([s]) => e(s) }, { t: "Estibas", c: "n", v: ([, n]) => num(n) }, { t: "Ocupa posición", v: ([s]) => ((a.cuentan || []).includes(s) ? "Sí" : "No") }], secciones, "") : ""}` };
 }
 
 function dialogo(clave, d, { rango, perfil }) {
-  if (clave === "j3") return hay(d.v) ? dialogoJ3(d.v) : null;
+  if (clave === "j3") return hay(d.v) ? dialogoJ3(conOtroCanal(d.v, d.vm)) : null;
   if (clave === "almacen") return d.alm ? dialogoAlmacen(d.alm) : null;
-  if (clave.startsWith("muelle:")) return hay(d.v) ? detalleMuelle(d.v, clave.slice(7), "3pd") : null;
+  if (clave.startsWith("muelle:")) return hay(d.v) ? detalleMuelle(conOtroCanal(d.v, d.vm), clave.slice(7), "3pd") : null;
   const x = armar(d, rango);
   const filas = [...(x.v3 ? x.v3.lista.map((v) => ({ v, grupo: "3PD", config: d.v.config })) : []), ...(x.vm ? x.vm.lista.map((v) => ({ v, grupo: "Maquila", config: d.vm.config })) : [])];
   const cuando = rango.desde === rango.hasta ? `el ${fecha(rango.hasta)}` : `del ${fecha(rango.desde)} al ${fecha(rango.hasta)}`;

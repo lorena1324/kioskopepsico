@@ -1,20 +1,25 @@
 /* =========================================================
    KIOSKO PEPSICO — posiciones ocupadas de la bodega J3
 
-   Función de Supabase del proyecto de RECEPCION-INLO. Consulta el
-   saldo de inventario del WMS de Iztech (User.BI.InventoryBalance) y
-   cuenta las ubicaciones de J3 que tienen mercancía. El kiosko resta
-   ese número de las posiciones ofrecidas (public/js/config.js).
+   Función de Supabase del proyecto de RECEPCION-INLO. Lee el inventario
+   diario del WMS de Iztech (User.BI.InventoryDaily) y cuenta las estibas
+   de J3 en las secciones de almacenamiento: cada estiba ocupa una
+   posición. El kiosko resta ese número de las ubicaciones totales que se
+   configuran en RECEPCION-INLO.
+
+   Iztech no publica la ubicación de cada saldo (ni InventoryBalance ni
+   InventoryDaily traen esa columna); por eso se usa InventoryItemCount,
+   que es la cantidad de estibas de cada saldo.
 
    El token de Iztech es el MISMO secreto que ya usa la función de
-   picking (IZTECH_TOKEN): no sale de Supabase. Al kiosko solo le llega
-   el conteo, nunca filas del inventario.
+   picking (IZTECH_TOKEN): no sale de Supabase. Al kiosko solo le llegan
+   totales, nunca filas del inventario.
 
    Quién puede: quien tenga en el kiosko alguna sección de 3PD
    (se le pregunta a public.kiosko_perfil() con su propia sesión).
 
    GET /functions/v1/kiosko-ocupacion
-       → { bodega, ocupadas, filas, consultadoEn, columnas: { bodega, ubicacion, cantidad }, ejemplos }
+       → { bodega, ocupadas, porSeccion, cuentan, fecha, consultadoEn }
 
    Puesta en marcha: ver supabase/LEEME-ocupacion.md.
 
@@ -22,19 +27,14 @@
    ========================================================= */
 
 const URL_BASE = "https://zhllvr6nqg.execute-api.us-west-2.amazonaws.com/prod/views/";
-/* La primera que traiga la ubicación de cada saldo. */
-const VISTAS = ["User.BI.InventoryBalance.List.View1", "User.BI.InventoryDaily.List.View1"];
+const VISTA = "User.BI.InventoryDaily.List.View1";
 const BODEGA = "J3";
 const TOMA = 10000;
 const MAX_PAGINAS = 30;
-const COPIA_MS = 5 * 60_000; // el saldo cambia despacio y la vista es grande
+const COPIA_MS = 5 * 60_000; // el inventario diario cambia despacio
 
-/* Iztech no publica el nombre de cada columna: se busca entre los nombres que usa en sus otras vistas. */
-const POSIBLES = {
-  bodega: ["WarehouseCode", "Warehouse", "WarehouseName"],
-  ubicacion: ["LocationCode", "Location", "LocationName", "LocatorCode", "Locator", "BinCode", "Bin", "PositionCode", "Position"],
-  cantidad: ["PrimaryQty", "OnHandQty", "OnHandQuantity", "Quantity", "Qty", "BalanceQty", "AvailableQty"],
-};
+/* Solo las secciones de almacenamiento ocupan posiciones; Picking, Recibo, Averías y tránsito no. */
+export const cuentaComoPosicion = (seccion) => /^almacenamiento/i.test(String(seccion || "").trim());
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -43,26 +43,19 @@ const CORS = {
 };
 const responder = (cuerpo, estado = 200) => new Response(JSON.stringify(cuerpo), { status: estado, headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
-export function columnasDe(fila) {
-  const nombres = Object.keys(fila || {});
-  const buscar = (lista) => lista.find((n) => nombres.includes(n)) ?? nombres.find((n) => lista.some((c) => n.toLowerCase() === c.toLowerCase())) ?? null;
-  return { bodega: buscar(POSIBLES.bodega), ubicacion: buscar(POSIBLES.ubicacion), cantidad: buscar(POSIBLES.cantidad) };
-}
-
-/* Una ubicación cuenta una vez aunque tenga varias referencias o lotes; con saldo 0 está libre. */
-export function contar(filas, col, bodega = BODEGA) {
-  const ocupadas = new Set();
+/* Estibas por sección, y cuántas ocupan posición. */
+export function contar(filas) {
+  const porSeccion = {};
   for (const f of filas) {
-    if (col.bodega && String(f[col.bodega] ?? "").trim().toUpperCase() !== bodega) continue;
-    if (col.cantidad && !(Number(f[col.cantidad]) > 0)) continue;
-    const u = String(f[col.ubicacion] ?? "").trim().toUpperCase();
-    if (u) ocupadas.add(u);
+    const s = String(f.StorageSectionName ?? "").trim() || "Sin sección";
+    porSeccion[s] = (porSeccion[s] || 0) + (Number(f.InventoryItemCount) || 0);
   }
-  return ocupadas;
+  const cuentan = Object.keys(porSeccion).filter(cuentaComoPosicion);
+  return { porSeccion, cuentan, ocupadas: cuentan.reduce((a, s) => a + porSeccion[s], 0) };
 }
 
-async function consulta(token, parametros, vista) {
-  const r = await fetch(URL_BASE + vista + "?" + new URLSearchParams(parametros), { headers: { token, Accept: "application/json" }, signal: AbortSignal.timeout(50_000) });
+async function consulta(token, parametros) {
+  const r = await fetch(URL_BASE + VISTA + "?" + new URLSearchParams(parametros), { headers: { token, Accept: "application/json" }, signal: AbortSignal.timeout(50_000) });
   if (!r.ok) throw new Error("Iztech respondió HTTP " + r.status);
   const c = await r.json();
   // Con el token mal puesto Iztech responde HTTP 200 con otro `code`.
@@ -71,33 +64,23 @@ async function consulta(token, parametros, vista) {
 }
 
 export async function leerOcupacion(token) {
-  // Primero una fila, para saber cómo se llaman las columnas.
-  let col = null, vista = null;
-  const vistas = {};
-  for (const v of VISTAS) {
-    const primera = await consulta(token, { take: "1", skip: "0" }, v);
-    vistas[v] = Object.keys(primera[0] || {});
-    const c = columnasDe(primera[0]);
-    if (c.ubicacion) { col = c; vista = v; break; }
-  }
-  if (!col) return { error: "SIN_COLUMNA", columnas: vistas };
-
-  // Filtro fijo (nada que venga del usuario entra al where de Iztech).
-  const where = col.bodega ? `"${col.bodega}"='${BODEGA}'` : "";
-  const select = [col.bodega, col.ubicacion, col.cantidad].filter(Boolean).join(",");
+  // Filtros fijos: nada que venga del usuario entra al where de Iztech.
+  const bodega = `"WarehouseCode"='${BODEGA}'`;
+  const ultimo = await consulta(token, { take: "1", skip: "0", select: "SnapshotDate", where: bodega, orderby: "SnapshotDate desc" });
+  const fecha = String(ultimo[0]?.SnapshotDate ?? "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { error: "SIN_CORTE" };
+  const where = `${bodega} and "SnapshotDate"='${fecha}'`;
   const filas = [];
   let paginas = 0;
   for (let skip = 0; paginas < MAX_PAGINAS; skip += TOMA) {
-    const p = await consulta(token, { take: String(TOMA), skip: String(skip), select, ...(where ? { where } : {}), orderby: col.ubicacion }, vista);
+    const p = await consulta(token, { take: String(TOMA), skip: String(skip), select: "SnapshotDate,StorageSectionName,InventoryItemCount", where });
     filas.push(...p);
     paginas++;
     if (p.length < TOMA) break;
   }
-  const ocupadas = contar(filas, col);
-  return {
-    bodega: BODEGA, ocupadas: ocupadas.size, filas: filas.length, truncado: paginas >= MAX_PAGINAS,
-    consultadoEn: new Date().toISOString(), vista, columnas: col, ejemplos: [...ocupadas].slice(0, 8),
-  };
+  // Por si Iztech ignorara el filtro de fecha: solo cuenta el corte pedido.
+  const c = contar(filas.filter((f) => String(f.SnapshotDate ?? "").slice(0, 10) === fecha));
+  return { bodega: BODEGA, ...c, fecha, truncado: paginas >= MAX_PAGINAS, consultadoEn: new Date().toISOString() };
 }
 
 /* ¿Quién pide? Su propia sesión responde: el kiosko decide qué ve cada quien. */
@@ -127,7 +110,7 @@ if (globalThis.Deno?.serve) Deno.serve(async (req) => {
     if (copia && Date.now() - copia.en < COPIA_MS) return responder(copia.datos);
     enCurso ??= leerOcupacion(token).finally(() => { enCurso = null; });
     const datos = await enCurso;
-    if (datos.error) return responder({ codigo: "SIN_COLUMNA", mensaje: "No se encontró la columna de ubicación en el inventario de Iztech.", columnas: datos.columnas }, 502);
+    if (datos.error) return responder({ codigo: "SIN_CORTE", mensaje: "El inventario de Iztech todavía no tiene corte de J3." }, 502);
     copia = { en: Date.now(), datos };
     return responder(datos);
   } catch (e) {

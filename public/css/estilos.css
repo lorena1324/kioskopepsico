@@ -231,6 +231,7 @@ td { padding: 0.5rem 0.8rem; border-bottom: 1px solid var(--linea); vertical-ali
 .muelles .ocupado .n { background: var(--c, var(--grupo)); color: #fff; } .muelles .ocupado.medio .n { color: #241a00; }
 .muelles .libre strong, .muelles .otro strong { color: var(--tinta-2); font-weight: 500; }
 .muelles .otro .n { background: var(--mq); color: #fff; }
+.muelles .ocupado.otro strong { color: var(--tinta); font-weight: 700; }
 .muelles .estado.bueno { color: var(--bueno); } .muelles .estado.medio { color: var(--medio); } .muelles .estado.malo { color: var(--malo); }
 .muelles [role="button"] { cursor: pointer; } .muelles [role="button"]:hover { border-color: var(--grupo); box-shadow: inset 0 0 0 1px var(--grupo); }
 

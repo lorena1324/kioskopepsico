@@ -181,3 +181,12 @@ test("posiciones: el total sale de RECEPCION-INLO y si no está, del valor por d
   assert.equal(await totalPosiciones(Promise.resolve({ config: { posicionesTotales: 1700 } })), 1700);
   assert.equal(await totalPosiciones(Promise.reject(new Error("x"))), undefined);
 });
+
+test("muelles: del otro canal se ve la placa solo si llegan sus vehículos", async () => {
+  const { conOtroCanal } = await import("../public/js/calculo.js");
+  const d = { config: { muelles: 4 }, muellesOtroCanal: ["2", "3"], vehiculos: [{ placa: "AAA111", ubicacion: "Muelle", numeroMuelle: 1, horaSalida: null }] };
+  const mq = { vehiculos: [{ placa: "MQ0002", canal: "MQ", ubicacion: "Muelle", numeroMuelle: 2, horaSalida: null }, { placa: "MQ0009", canal: "MQ", ubicacion: "Muelle", numeroMuelle: 4, horaSalida: "2026-12-02T08:00" }] };
+  assert.deepEqual(muelles(d).map((m) => [m.n, m.vehiculo?.placa ?? null, m.otro, m.ajeno?.placa ?? null]), [["1", "AAA111", false, null], ["2", null, true, null], ["3", null, true, null], ["4", null, false, null]]);
+  assert.deepEqual(muelles(conOtroCanal(d, mq)).map((m) => [m.n, m.otro, m.ajeno?.placa ?? null]), [["1", false, null], ["2", true, "MQ0002"], ["3", true, null], ["4", false, null]]);
+  assert.equal(conOtroCanal(d, { error: {} }), d);
+});

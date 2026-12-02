@@ -103,10 +103,18 @@ export function muelles(datos) {
   const primero = Math.max(1, Number(datos.config?.primerMuelle) || 1);
   const lista = Array.from({ length: total }, (_, i) => String(primero + i));
   const ocupan = datos.vehiculos.filter(enMuelle);
-  const otros = new Set((datos.muellesOtroCanal || []).filter((n) => n !== null && n !== "").map(String));
+  // Del otro canal llega solo el número; si quien mira también ve ese canal, llegan sus vehículos (delOtroCanal).
+  const ajenos = (datos.delOtroCanal || []).filter(enMuelle);
+  const otros = new Set([...(datos.muellesOtroCanal || []), ...ajenos.map((v) => v.numeroMuelle)].filter((n) => n !== null && n !== undefined && n !== "").map(String));
   for (const n of [...ocupan.map((v) => String(v.numeroMuelle ?? "")), ...otros]) if (n && !lista.includes(n)) lista.push(n);
-  return lista.map((n) => ({ n, vehiculo: ocupan.find((v) => String(v.numeroMuelle) === n) || null, otro: otros.has(n) }));
+  return lista.map((n) => {
+    const vehiculo = ocupan.find((v) => String(v.numeroMuelle) === n) || null;
+    return { n, vehiculo, otro: otros.has(n), ajeno: (!vehiculo && ajenos.find((v) => String(v.numeroMuelle) === n)) || null };
+  });
 }
+
+/* Suma al tablero de muelles los vehículos del otro canal, cuando quien mira tiene visión de los dos. */
+export const conOtroCanal = (datos, otro) => (otro && !otro.error && Array.isArray(otro.vehiculos) ? { ...datos, delOtroCanal: otro.vehiculos } : datos);
 
 export const promedio = (lista) => (lista.length ? lista.reduce((a, b) => a + b, 0) / lista.length : null);
 

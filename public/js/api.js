@@ -149,7 +149,10 @@ export const api = {
     }
     if (r.status === 404) throw new ErrorKiosko("WMS", "Falta publicar en Supabase la función de ocupación de la bodega.");
     if (!r.ok || !d || typeof d.ocupadas !== "number") throw new ErrorKiosko("WMS", d?.mensaje || "No se pudo leer la ocupación de la bodega.");
-    return { total, ocupadas: d.ocupadas, libres: total - d.ocupadas, pct: (d.ocupadas / total) * 100, consultadoEn: d.consultadoEn, truncado: !!d.truncado };
+    return {
+      total, ocupadas: d.ocupadas, libres: Math.max(0, total - d.ocupadas), pct: (d.ocupadas / total) * 100,
+      porSeccion: d.porSeccion || {}, cuentan: d.cuentan || [], fecha: d.fecha || null, consultadoEn: d.consultadoEn, truncado: !!d.truncado,
+    };
   },
 
   usuarios: () => rpc("kiosko_admin_lista"),

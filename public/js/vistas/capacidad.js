@@ -5,7 +5,7 @@ import { icono } from "../iconos.js";
 import { juntar } from "./maquila.js";
 import { dialogoJ3, situacionTexto } from "./vehiculos.js";
 import { dialogoAlmacen, totalDe, totalPosiciones } from "./inicio.js";
-import { diaOperativo, metaMuelle, nombreTipologia, sumarDias, tiempos } from "../calculo.js";
+import { conOtroCanal, diaOperativo, metaMuelle, nombreTipologia, sumarDias, tiempos } from "../calculo.js";
 import { capacidad3pd, capacidadMaquila, meses3pd, mesesMaquila, tramosDeMeses } from "../capacidad.js";
 
 const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -149,10 +149,15 @@ const tpd = {
       { t: "Patio", c: "n", v: (v) => dur(tiempos(v).patio) }, { t: "Muelle", c: "n", v: (v) => { const m = metaMuelle(v, conf); return `${dur(tiempos(v).muelle)}${tiempos(v).muelle >= m ? "<small>4 h o más</small>" : ""}`; } }, motivo ? { t: "Motivo", v: (v) => e(v.motivoCancelacion === undefined ? "No disponible" : v.motivoCancelacion || "Sin registrar") } : { t: "Estado", v: situacionTexto }], l, vacia);
     if (clave === "despachados") return { titulo: "Vehículos despachados", nota: `${num(k.despachados)} de ${num(k.entradas)} que entraron.`, cuerpo: lista(k.lista.filter((v) => v.horaSalida), "Todavía no se ha despachado ninguno.") };
     if (clave === "muelle") return { titulo: "Pasaron 4 horas en muelle", nota: "Del que más tardó al que menos. El máximo es 4 horas.", cuerpo: lista(k.lista.filter((v) => v.horaSalida && tiempos(v).muelle >= metaMuelle()).sort((a, b) => tiempos(b).muelle - tiempos(a).muelle), "Ninguno pasó 4 horas en muelle.") };
-    if (clave === "j3") return dialogoJ3(d.v);
+    if (clave === "j3") return dialogoJ3(conOtroCanal(d.v, d.vm));
     if (clave === "almacen") return dialogoAlmacen(d.alm);
     if (clave === "ocupacion") return { titulo: "Ocupación del periodo", nota: "Tiempo con vehículo sobre el tiempo transcurrido. Dos vehículos a la vez en el mismo muelle cuentan una sola vez.", cuerpo: tabla([{ t: "Muelle", v: (m) => `<b>${e(m.n)}</b>` }, { t: "Tiempo ocupado", c: "n", v: (m) => dur(m.minutos) }, { t: "Ocupación", c: "n", v: (m) => ent(m.ocupacion) }], k.muelles.lista, "") };
-    if (clave === "capacidad") return { titulo: "Capacidad de la bodega", nota: "Se configura en RECEPCION-INLO, en la configuración de J3.", cuerpo: `<dl class="ficha-vehiculo"><div><dt>Capacidad diaria</dt><dd>${k.capacidad ? `${num(k.capacidad)} vehículos` : "Sin configurar"}</dd></div><div><dt>Promedio por día</dt><dd>${dec(k.entradas / k.porDia.length)} vehículos</dd></div><div><dt>Pico adentro a la vez</dt><dd>${num(k.pico)} vehículos</dd></div><div><dt>Muelles</dt><dd>${num(k.muelles.lista.length)}</dd></div></dl>` };
+    if (clave === "capacidad") {
+      const dato = (t, v) => `<div><dt>${e(t)}</dt><dd>${v}</dd></div>`, alm = d.alm && !d.alm.error ? d.alm : null, total = totalDe(d.v);
+      return { titulo: "Capacidad de la bodega", nota: `Ubicaciones totales y vehículos por día se configuran en RECEPCION-INLO (Configuración de J3).${alm ? ` Ocupadas: estibas de almacenamiento del inventario de Iztech${alm.fecha ? `, corte del ${fecha(alm.fecha)}` : ""}.` : ""}`,
+        cuerpo: `<dl class="ficha-vehiculo">${dato("Ubicaciones totales", total ? num(total) : "Sin configurar")}${dato("Ubicaciones ocupadas", alm ? `${num(alm.ocupadas)} (${ent(alm.pct)})` : "Sin dato")}${dato("Ubicaciones libres", alm ? num(alm.libres) : "Sin dato")}${dato("Muelles", num(k.muelles.lista.length))}
+          ${dato("Vehículos por día", k.capacidad ? `${num(k.capacidad)} vehículos` : "Sin configurar")}${dato("Promedio por día", `${dec(k.entradas / k.porDia.length)} vehículos`)}${dato("Pico adentro a la vez", `${num(k.pico)} vehículos`)}</dl>` };
+    }
     if (clave.startsWith("inc:")) { const x = k.inconvenientes.find((y) => y.clave === clave.slice(4)); return x ? { titulo: x.nombre, nota: "", cuerpo: lista(x.lista, "", ["cancelado", "nollego"].includes(x.clave)) } : null; }
     return null;
   },

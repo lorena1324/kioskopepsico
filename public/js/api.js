@@ -155,6 +155,20 @@ export const api = {
     };
   },
 
+  /* Días de inventario por SKU de J3 (saldo de Iztech sobre las salidas de los últimos 30 días). Nunca tumba la vista. */
+  async cobertura() {
+    let r, d;
+    try {
+      r = await pedir(`${SUPABASE_URL}/functions/v1/${FUNCION_OCUPACION}?que=cobertura`, { headers: { apikey: SUPABASE_CLAVE, Authorization: `Bearer ${await token()}` } });
+      d = await r.json().catch(() => null);
+    } catch (err) {
+      if (err.codigo === "SESION") throw err;
+      throw new ErrorKiosko("WMS", "No se pudieron leer los días de inventario del WMS.");
+    }
+    if (!r.ok || !d || !Array.isArray(d.skus)) throw new ErrorKiosko("WMS", d?.mensaje || "No se pudieron leer los días de inventario del WMS.");
+    return d;
+  },
+
   usuarios: () => rpc("kiosko_admin_lista"),
   guardarUsuario: (u) => rpc("kiosko_admin_guardar", { usuario: u.id, nuevo_nombre: u.nombre, nuevo_rol: u.rol, nuevas_secciones: u.secciones, nuevo_activo: u.activo }),
 };

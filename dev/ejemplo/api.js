@@ -95,6 +95,13 @@ export const api = {
     const cuentan = Object.keys(porSeccion).filter((s) => s.startsWith("Almacenamiento")), ocupadas = cuentan.reduce((x, s) => x + porSeccion[s], 0);
     return { total, ocupadas, libres: Math.max(0, total - ocupadas), pct: (ocupadas / total) * 100, porSeccion, cuentan, fecha: new Date().toISOString().slice(0, 10), consultadoEn: new Date().toISOString() };
   },
+  cobertura: async () => {
+    const sku = (codigo, nombre, saldo, porDia) => ({ codigo, nombre, unidad: "CARTON", saldo, salidas: porDia * 30, porDia, cobertura: porDia ? saldo / porDia : null });
+    const hoy = new Date().toISOString().slice(0, 10), desde = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    return { bodega: "J3", dias: 30, desde, hasta: hoy, consultadoEn: new Date().toISOString(), truncado: false,
+      skus: VACIO ? [] : [sku("300066508", "DETODITO MIX 165G", 351, 0.77), sku("300050536", "MANI SALADO 40G", 40, 0.8), sku("300011111", "PAPAS MARGARITA 25G", 2400, 420),
+        sku("300022222", "CHEETOS 32G", 900, 95), sku("300033333", "DORITOS MEGA QUESO 45G", 1560, 200), sku("300044444", "TOSTITOS 200G", 120, 0)] };
+  },
   usuarios: async () => structuredClone(LISTA),
   guardarUsuario: async (u) => { LISTA = LISTA.map((x) => (x.id === u.id ? { ...x, ...u, asignado: true } : x)); },
 };

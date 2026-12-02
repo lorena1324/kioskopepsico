@@ -1,12 +1,12 @@
 /* CAPACIDAD: la misma hoja para Maquila y 3PD (indicadores, ocupación, comparativo por mes e inconvenientes). */
-import { dec, dur, e, falla, fecha, fechaHora, num, panel, pct, plan, tabla, vacio } from "../ui.js";
+import { dec, dur, e, estado, falla, fecha, fechaHora, num, panel, pct, plan, tabla, vacio } from "../ui.js";
 import { barras, columnas } from "../graficas.js";
 import { icono } from "../iconos.js";
 import { juntar } from "./maquila.js";
 import { dialogoJ3, situacionTexto } from "./vehiculos.js";
 import { dialogoAlmacen, totalDe, totalPosiciones } from "./inicio.js";
 import { conOtroCanal, diaOperativo, metaMuelle, nombreTipologia, sumarDias, tiempos } from "../calculo.js";
-import { capacidad3pd, capacidadMaquila, meses3pd, mesesMaquila, tramosDeMeses } from "../capacidad.js";
+import { capacidad3pd, capacidadMaquila, meses3pd, mesesMaquila, resumenCobertura, tramosDeMeses, vehiculosMqPorDia } from "../capacidad.js";
 
 const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const mes = (t) => `${MES[Number(t.slice(5)) - 1]} ${t.slice(0, 4)}`, mesCorto = (t) => MES[Number(t.slice(5)) - 1];
@@ -44,6 +44,10 @@ function guardado(llave, leer) {
 }
 
 /* ---------- Maquila ---------- */
+const tablaPlanMq = (q) => tabla([
+  { t: "Operación", v: (t) => `<b>${e(t.nombre)}</b><small>${e(t.detalle.join(". "))}</small>` },
+  { t: "Capacidad", c: "n", v: (t) => `${t.min} a ${t.max}` },
+  { t: q.soloHoy ? "Hoy" : "Real", c: "n", v: (t) => (t.promedio === null ? "Sin dato" : q.soloHoy ? num(t.promedio) : estado(t.nivel, dec(t.promedio))) }], q.tipos, "");
 const maquila = {
   cargar: (api, r, { perfil }) => juntar({
     cap: api.maquila("capacidad", r), c: api.maquila("cumplimiento", r),
@@ -51,10 +55,12 @@ const maquila = {
     ...(perfil.secciones.includes("mq.averias") ? { a: api.maquila("averias", r) } : {}),
     ...(perfil.secciones.includes("mq.remisiones") ? { rem: api.maquila("remisiones", r) } : {}),
     ...(perfil.secciones.includes("mq.inventario") ? { i: api.maquila("inventario", r) } : {}),
+    ...(perfil.secciones.includes("mq.vehiculos") ? { vm: api.vehiculos("mq", r) } : {}),
   }),
 
   pintar(d, { rango }) {
     const k = d.cap.error ? null : capacidadMaquila(d.cap), c = d.c.error ? null : d.c;
+    const q = d.vm && !d.vm.error ? vehiculosMqPorDia(d.vm) : null;
     const dias = k ? d.cap.dias.length : 0, recorte = k && d.cap.dias.length && d.cap.dias[0].dia > rango.desde;
     const nota = recorte ? `Capacidad: últimos ${dias} días del periodo. Producción: ${cuando(rango)}.` : cuando(rango);
     const probl = [];
@@ -75,11 +81,13 @@ const maquila = {
         ${c ? kpi("remision", "Programado", plan(c.mfr.programadoCajas), c.mfr.programadoCajas ? "cajas" : "") : ""}
         ${c ? kpi("fabrica", "Realizado", num(c.mfr.fabricadoCajas), "cajas") : ""}
         ${c ? kpi("check", "Cumplimiento", ent(c.mfr.cumplimiento), `meta ${pct(c.meta)}`, "", "verde") : ""}
+        ${q ? kpi("camion", "Vehículos por día", q.tipos.every((t) => t.promedio !== null) ? dec(q.tipos.reduce((a, t) => a + t.promedio, 0)) : "Sin dato", `capacidad ${q.tipos.reduce((a, t) => a + t.min, 0)} a ${q.tipos.reduce((a, t) => a + t.max, 0)}`, "vehmq") : ""}
       </div>
       <div class="rejilla">
         ${k ? panel("Horas requeridas y disponibles", k.dias.some((x) => x.hay) ? columnas(k.dias.map((x) => ({ x: fecha(x.dia), v: x.requeridas, ref: x.disponibles, tip: `${fecha(x.dia)}: ${dec(x.requeridas)} h programadas de ${dec(x.disponibles)} h. Ocupación ${ent(x.ocupacion)}` })), { formato: (v) => `${dec(v)} h`, compacta: true, nombreV: "Horas de línea programadas", nombreRef: "Horas disponibles", aria: "Horas requeridas y disponibles por día" }) : vacio("No hay programación cargada en esos días."), { nota: "Horas de los turnos por cada línea activa." }) : ""}
         ${k ? panel("Ocupación por línea", k.lineas.length ? barras(k.lineas.map((l) => ({ nombre: l.nombre, v: l.ocupacion, nota: `${dec(l.horas)} h`, tip: `${l.nombre}: ${num(l.programado)} cajas programadas, máximo ${num(l.maximo)}` })).sort((a, b) => b.v - a.v), { formato: ent }) : vacio("Sin líneas programadas.")) : ""}
         ${!d.meses.error ? panel("Programado y realizado por mes", !d.meses.some((m) => m.programado || m.realizado) ? vacio("No hay producción en estos seis meses.") : columnas(d.meses.map((m) => ({ x: mesCorto(m.mes), v: m.realizado, ref: m.programado, tip: `${mes(m.mes)}: ${num(m.realizado)} cajas realizadas de ${num(m.programado)}. ${ent(m.cumplimiento)}` })), { compacta: true, nombreV: "Realizado", nombreRef: "Programado", aria: "Programado y realizado por mes" })) : ""}
+        ${q ? panel("Vehículos contra la capacidad diaria", tablaPlanMq(q), { nota: q.soloHoy ? "Hoy va a medias." : `Promedio de ${num(q.dias)} ${q.dias === 1 ? "día cerrado" : "días cerrados"}. Verde: dentro; amarillo: por debajo; rojo: por encima.` }) : ""}
         ${panel("Inconvenientes", probl.length ? `<div class="lista">${probl.join("")}</div>` : vacio(errores.length ? "No hay información para mostrar." : "No se registraron inconvenientes en el periodo."), { nota: cuando(rango) })}
         ${k ? panel("Por turno", tabla([{ t: "Turno", v: (t) => `<b>${e(t.nombre)}</b>` }, { t: "Capacidad", c: "n", v: (t) => num(t.maximo) }, { t: "Programado", c: "n", v: (t) => num(t.programado) }, { t: "Realizado", c: "n", v: (t) => num(t.realizado) }, { t: "Cumplimiento", c: "n", v: (t) => ent(t.cumplimiento) }], k.turnos, "Sin turnos programados."), { nota: "Cajas. El realizado es lo aprobado por el OPA." }) : ""}
         ${c ? panel("Por tipo de armado", tabla([{ t: "Armado", v: (t) => `<b>${e(t.nombre)}</b>` }, { t: "Programado", c: "n", v: (t) => num(t.programadoCajas) }, { t: "Realizado", c: "n", v: (t) => num(t.fabricadoCajas) }, { t: "Cumplimiento", c: "n", v: (t) => ent(t.cumplimiento) }], c.porArmado, "Sin armados en el periodo.")) : ""}
@@ -90,6 +98,12 @@ const maquila = {
   },
 
   dialogo(clave, d) {
+    if (clave === "vehmq" && d.vm && !d.vm.error) {
+      const q = vehiculosMqPorDia(d.vm);
+      return { titulo: "Vehículos de Maquila por día", nota: `Capacidad por día: ${q.tipos.map((t) => `${t.nombre} ${t.min} a ${t.max} (${t.detalle.join("; ")})`).join(". ")}. Un vehículo de cargue y descargue cuenta en los dos.${q.soloHoy ? "" : ` Días dentro de la capacidad: ${q.tipos.map((t) => `${t.nombre.toLowerCase()} ${num(t.dentro)} de ${num(t.dias)}`).join(", ")}.`}`,
+        cuerpo: tabla([{ t: "Día", v: (x) => `<b>${e(fecha(x.dia))}</b>${x.enCurso ? "<small>va a medias</small>" : ""}` },
+          ...q.tipos.map((t) => ({ t: t.nombre, c: "n", v: (x) => (x.enCurso ? num(x[t.tipo]) : estado(x[t.tipo] > t.max ? "malo" : x[t.tipo] < t.min ? "medio" : "bueno", num(x[t.tipo]))) }))], [...q.porDia].reverse(), "No hay días en el periodo.") };
+    }
     if (clave !== "lineas" || d.cap.error) return null;
     const k = capacidadMaquila(d.cap);
     return { titulo: "Capacidad por línea", nota: "Ocupación: horas programadas sobre las horas de los turnos. Capacidad máxima: cajas por hora del bloque por sus horas, antes de la eficiencia.", cuerpo: tabla([{ t: "Línea", v: (l) => `<b>${e(l.nombre)}</b>` }, { t: "Horas", c: "n", v: (l) => dec(l.horas) }, { t: "Ocupación", c: "n", v: (l) => ent(l.ocupacion) }, { t: "Capacidad", c: "n", v: (l) => num(l.maximo) }, { t: "Programado", c: "n", v: (l) => num(l.programado) }, { t: "Uso", c: "n", v: (l) => ent(l.maximo ? (l.programado / l.maximo) * 100 : null) }], k.lineas, "Sin líneas programadas.") };
@@ -97,6 +111,11 @@ const maquila = {
 };
 
 /* ---------- 3PD ---------- */
+const tablaCobertura = (l) => tabla([
+  { t: "SKU", v: (s) => `<b>${e(s.codigo)}</b><small>${e(s.nombre)}</small>` },
+  { t: "Saldo", c: "n", v: (s) => `${num(Math.round(s.saldo))} <small>${e(s.unidad === "CARTON" ? "cajas" : s.unidad.toLowerCase())}</small>` },
+  { t: "Salida por día", c: "n", v: (s) => dec(s.porDia) },
+  { t: "Días", c: "n", v: (s) => estado(s.nivel, s.cobertura === null ? "Sin salidas" : dec(s.cobertura)) }], l, "No hay inventario de J3 en el WMS.");
 /* Los que entraron en los dos días de antes: pudieron amanecer en un muelle dentro del periodo. */
 async function vispera(api, r, perfil) {
   const antes = { desde: sumarDias(r.desde, -2), hasta: sumarDias(r.desde, -1) };
@@ -110,6 +129,7 @@ const tpd = {
     v: lectura,
     previos: vispera(api, r, perfil),
     alm: totalPosiciones(lectura).then((t) => api.almacenamiento(t)),
+    cob: guardado("cobertura", () => api.cobertura()),
     ...(perfil.secciones.includes("mq.vehiculos") ? { vm: api.vehiculos("mq", r) } : {}),
     meses: guardado(`3pd${r.hasta}`, () => Promise.all(tramosDeMeses(r.hasta).map((t) => api.vehiculos("3pd", t))).then((l) => {
       const unicos = new Map(l.flatMap((x) => x.vehiculos).map((x) => [x.id, x])); // los activos vienen en todos los tramos
@@ -119,6 +139,7 @@ const tpd = {
 
   pintar(d, { rango }) {
     if (d.v.error) return falla(d.v.error);
+    const cob = d.cob && !d.cob.error ? resumenCobertura(d.cob) : null;
     const conMq = d.vm && !d.vm.error, k = capacidad3pd(d.v, deMas(d).extra, deMas(d).previos), dias = k.porDia.length, hoyDentro = rango.hasta === diaOperativo();
     return `<div class="hoja">${cabecera("Capacidad y despachos", "3PD, bodega J3", cuando(rango))}
       <div class="kpis">
@@ -128,12 +149,13 @@ const tpd = {
         ${kpi("calendario", "Capacidad diaria usada", k.usoDiario === null ? "Sin configurar" : ent(k.usoDiario), k.capacidad ? `${dec(k.entradas / dias)} de ${num(k.capacidad)} vehículos` : "", "capacidad")}
         ${kpi("camion", "Vehículos despachados", num(k.despachados), `de ${num(k.entradas)} que entraron`, "despachados")}
         ${kpi("check", "Menos de 4 h en muelle", ent(k.meta.pct), k.meta.conMeta ? `${num(k.meta.enMeta)} de ${num(k.meta.conMeta)}` : "sin salidas", "muelle", "verde")}
-        ${kpi("barras", "Pico adentro a la vez", num(k.pico), "vehículos", "capacidad")}
+        ${cob ? kpi("caja", "Días de inventario", cob.total === null ? "Sin dato" : dec(cob.total), `meta ${dec(cob.meta)} por SKU`, "cobertura", cob.total !== null && cob.total <= cob.meta ? "verde" : "") : kpi("caja", "Días de inventario", "Sin dato", "sin conexión con el WMS")}
       </div>
       <div class="rejilla">
         ${panel("Despachados por día", dias > 1 ? columnas(k.porDia.map((x) => ({ x: fecha(x.dia), v: x.despachados, ref: k.capacidad || x.entradas, tip: `${fecha(x.dia)}: ${x.despachados} despachados de ${x.entradas} que entraron${k.capacidad ? `. Capacidad ${k.capacidad}` : ""}` })), { compacta: true, nombreV: "Despachados", nombreRef: k.capacidad ? "Capacidad diaria" : "Entraron", aria: "Vehículos despachados por día" }) : tabla([{ t: "Día", v: (x) => e(fecha(x.dia)) }, { t: "Entraron", c: "n", v: (x) => num(x.entradas) }, { t: "Despachados", c: "n", v: (x) => num(x.despachados) }, { t: "Adentro", c: "n", v: (x) => num(x.entradas - x.despachados) }], k.porDia, ""), { nota: hoyDentro ? "El día en curso va a medias." : "" })}
         ${panel("Ocupación por muelle", barras(k.muelles.lista.map((m) => ({ nombre: `Muelle ${m.n}`, v: m.ocupacion, nota: dur(m.minutos), tip: `Muelle ${m.n}: ocupado ${dur(m.minutos)}` })), { formato: ent }), { nota: `Tiempo ocupado sobre el transcurrido. ${conMq ? "Incluye Maquila." : "No incluye los vehículos de Maquila."}` })}
         ${!d.meses.error ? panel("Entradas y despachados por mes", !d.meses.some((m) => m.entradas) ? vacio("No hay vehículos en estos seis meses.") : columnas(d.meses.map((m) => ({ x: mesCorto(m.mes), v: m.despachados, ref: m.entradas, tip: `${mes(m.mes)}: ${num(m.despachados)} despachados de ${num(m.entradas)}` })), { compacta: true, nombreV: "Despachados", nombreRef: "Entraron", aria: "Entradas y despachados por mes" })) : panel("Entradas y despachados por mes", falla(d.meses.error))}
+        ${cob ? panel("Días de inventario por SKU", `<p>${num(cob.enMeta)} de ${num(cob.skus.length)} SKU en ${dec(cob.meta)} días o menos; ${num(cob.sobre)} por encima${cob.sinSalidas ? ` y ${num(cob.sinSalidas)} sin salidas en ${num(d.cob.dias)} días` : ""}.</p>${tablaCobertura(cob.skus.slice(0, 8))}<button type="button" class="enlace" data-dialogo="cobertura">Ver los ${num(cob.skus.length)} SKU</button>`, { nota: `Saldo de hoy sobre lo despachado por día del ${fecha(d.cob.desde)} al ${fecha(sumarDias(d.cob.hasta, -1))}.` }) : ""}
         ${panel("Inconvenientes", k.inconvenientes.length ? `<div class="lista">${k.inconvenientes.map((x) => problema(x.nombre, num(x.lista.length), "Ver los vehículos", `inc:${x.clave}`)).join("")}</div>` : vacio("No se registraron inconvenientes en el periodo."), { nota: cuando(rango) })}
         ${panel("Por tipo de operación", tabla([{ t: "Operación", v: (t) => `<b>${t.tipo === "Ambos" ? "Cargue y descargue" : t.tipo}</b>` }, { t: "Entraron", c: "n", v: (t) => num(t.entradas) }, { t: "Despachados", c: "n", v: (t) => num(t.despachados) }, { t: "Promedio en muelle", c: "n", v: (t) => dur(t.promedio) }], k.tipos, ""), { clase: "doble" })}
         ${!d.meses.error ? panel("Comparativo por mes", comparativo(d.meses, [
@@ -152,6 +174,10 @@ const tpd = {
     if (clave === "j3") return dialogoJ3(conOtroCanal(d.v, d.vm));
     if (clave === "almacen") return dialogoAlmacen(d.alm);
     if (clave === "ocupacion") return { titulo: "Ocupación del periodo", nota: "Tiempo con vehículo sobre el tiempo transcurrido. Dos vehículos a la vez en el mismo muelle cuentan una sola vez.", cuerpo: tabla([{ t: "Muelle", v: (m) => `<b>${e(m.n)}</b>` }, { t: "Tiempo ocupado", c: "n", v: (m) => dur(m.minutos) }, { t: "Ocupación", c: "n", v: (m) => ent(m.ocupacion) }], k.muelles.lista, "") };
+    if (clave === "cobertura" && d.cob && !d.cob.error) {
+      const cob = resumenCobertura(d.cob);
+      return { titulo: `Días de inventario por SKU: meta ${dec(cob.meta)}`, nota: `Saldo de hoy en J3 (Iztech) sobre lo despachado por día del ${fecha(d.cob.desde)} al ${fecha(sumarDias(d.cob.hasta, -1))}. En total, ${cob.total === null ? "sin dato" : `${dec(cob.total)} días en cajas`}.${d.cob.truncado ? " El WMS devolvió demasiadas filas y se leyó solo una parte." : ""}`, cuerpo: tablaCobertura(cob.skus) };
+    }
     if (clave === "capacidad") {
       const dato = (t, v) => `<div><dt>${e(t)}</dt><dd>${v}</dd></div>`, alm = d.alm && !d.alm.error ? d.alm : null, total = totalDe(d.v);
       return { titulo: "Capacidad de la bodega", nota: `Ubicaciones totales y vehículos por día se configuran en RECEPCION-INLO (Configuración de J3).${alm ? ` Ocupadas: estibas de almacenamiento del inventario de Iztech${alm.fecha ? `, corte del ${fecha(alm.fecha)}` : ""}.` : ""}`,

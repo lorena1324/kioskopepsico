@@ -170,7 +170,7 @@ button.novedad { width: 100%; text-align: left; border: 0; font-weight: 400; } .
 .hoja .rejilla { align-items: stretch; }
 @media (min-width: 1500px) { .hoja .rejilla { grid-template-columns: repeat(3, minmax(0, 1fr)); } .doble { grid-column: span 2; } }
 .hoja .lista { gap: 0; max-height: 15.5rem; overflow: auto; }
-.hoja .barras { gap: 0.35rem; } .hoja td, .hoja th { padding: 0.4rem 0.45rem; font-size: 0.95rem; } .hoja th { white-space: normal; } .hoja td:first-child { white-space: nowrap; }
+.hoja .barras { gap: 0.35rem; } .hoja td, .hoja th { padding: 0.4rem 0.45rem; font-size: 0.95rem; } .hoja th { white-space: normal; } .hoja td:first-child { white-space: nowrap; } .hoja td:first-child small { white-space: normal; min-width: 12rem; }
 .por-mes th[scope="row"] { background: #fff; color: var(--tinta); position: static; border-bottom: 1px solid var(--linea); white-space: normal; font-weight: 500; } .tenue { color: var(--tinta-2); }
 .derecho { margin-left: auto; }
 

@@ -21,6 +21,11 @@
    GET /functions/v1/kiosko-ocupacion
        → { bodega, ocupadas, porSeccion, cuentan, fecha, consultadoEn }
 
+   GET /functions/v1/kiosko-ocupacion?que=cobertura
+       Días de inventario por SKU de J3: saldo de hoy (User.BI.InventoryBalance)
+       sobre lo despachado por día en los últimos 30 días (User.BI.OutboundTransactions).
+       → { bodega, dias, desde, hasta, skus: [{ codigo, nombre, unidad, saldo, salidas, porDia, cobertura }], consultadoEn }
+
    Puesta en marcha: ver supabase/LEEME-ocupacion.md.
 
    Escrito sin tipos para poder probarlo igual en Node (pruebas/ocupacion.test.mjs).
@@ -32,6 +37,10 @@ const BODEGA = "J3";
 const TOMA = 10000;
 const MAX_PAGINAS = 30;
 const COPIA_MS = 5 * 60_000; // el inventario diario cambia despacio
+const SALDO = "User.BI.InventoryBalance.List.View1";
+const SALIDAS = "User.BI.OutboundTransactions.List.View1";
+const DIAS_SALIDAS = 30;
+const COPIA_COBERTURA_MS = 30 * 60_000;
 
 /* Solo las secciones de almacenamiento ocupan posiciones; Picking, Recibo, Averías y tránsito no. */
 export const cuentaComoPosicion = (seccion) => /^almacenamiento/i.test(String(seccion || "").trim());
@@ -54,8 +63,8 @@ export function contar(filas) {
   return { porSeccion, cuentan, ocupadas: cuentan.reduce((a, s) => a + porSeccion[s], 0) };
 }
 
-async function consulta(token, parametros) {
-  const r = await fetch(URL_BASE + VISTA + "?" + new URLSearchParams(parametros), { headers: { token, Accept: "application/json" }, signal: AbortSignal.timeout(50_000) });
+async function consulta(token, parametros, vista = VISTA) {
+  const r = await fetch(URL_BASE + vista + "?" + new URLSearchParams(parametros), { headers: { token, Accept: "application/json" }, signal: AbortSignal.timeout(50_000) });
   if (!r.ok) throw new Error("Iztech respondió HTTP " + r.status);
   const c = await r.json();
   // Con el token mal puesto Iztech responde HTTP 200 con otro `code`.
@@ -83,6 +92,58 @@ export async function leerOcupacion(token) {
   return { bodega: BODEGA, ...c, fecha, truncado: paginas >= MAX_PAGINAS, consultadoEn: new Date().toISOString() };
 }
 
+/* ---------- Días de inventario por SKU ---------- */
+const clave = (codigo, unidad) => `${codigo}|${unidad}`;
+const texto = (v) => String(v ?? "").trim();
+
+/* saldo: filas de InventoryBalance; salidas: filas de OutboundTransactions. Misma unidad con misma unidad. */
+export function cobertura(saldo, salidas, dias = DIAS_SALIDAS) {
+  const skus = new Map();
+  for (const f of saldo) {
+    const codigo = texto(f.ItemCode1), unidad = texto(f.PrimaryUomCode);
+    if (!codigo) continue;
+    const k = clave(codigo, unidad);
+    if (!skus.has(k)) skus.set(k, { codigo, nombre: texto(f.ItemName1), unidad, saldo: 0, salidas: 0 });
+    skus.get(k).saldo += Number(f.PrimaryQty) || 0;
+  }
+  for (const f of salidas) {
+    const s = skus.get(clave(texto(f.ItemCode1), texto(f.PrimaryUomCode)));
+    if (s) s.salidas += Number(f.PrimaryQty) || 0;
+  }
+  return [...skus.values()].filter((s) => s.saldo > 0).map((s) => {
+    const porDia = s.salidas / dias;
+    return { ...s, porDia, cobertura: porDia > 0 ? s.saldo / porDia : null };
+  });
+}
+
+async function todas(token, vista, select, where) {
+  const filas = [];
+  let paginas = 0;
+  for (let skip = 0; paginas < MAX_PAGINAS; skip += TOMA) {
+    const p = await consulta(token, { take: String(TOMA), skip: String(skip), select, where, orderby: "ItemCode1" }, vista);
+    filas.push(...p);
+    paginas++;
+    if (p.length < TOMA) break;
+  }
+  return { filas, truncado: paginas >= MAX_PAGINAS };
+}
+
+export async function leerCobertura(token, hoy = new Date()) {
+  const bodega = `"WarehouseCode"='${BODEGA}'`;
+  const hasta = new Date(hoy.getTime() - 5 * 3_600_000).toISOString().slice(0, 10); // día de Colombia
+  const desde = new Date(Date.parse(hasta + "T12:00:00Z") - DIAS_SALIDAS * 864e5).toISOString().slice(0, 10);
+  // Iztech no publica sus columnas: si las salidas no traen el código del SKU, se dice cuáles traen.
+  const muestra = await consulta(token, { take: "1", skip: "0", where: bodega }, SALIDAS);
+  const columnas = Object.keys(muestra[0] || {});
+  if (muestra.length && !["ItemCode1", "PrimaryQty", "PrimaryUomCode", "TransactionDate"].every((x) => columnas.includes(x))) return { error: "SIN_COLUMNA", columnas };
+  const [saldo, salidas] = await Promise.all([
+    todas(token, SALDO, "ItemCode1,ItemName1,PrimaryQty,PrimaryUomCode", bodega),
+    // Los últimos 30 días cerrados: de `desde` hasta ayer.
+    todas(token, SALIDAS, "ItemCode1,PrimaryQty,PrimaryUomCode", `${bodega} AND "TransactionDate">='${desde}' AND "TransactionDate"<'${hasta}'`),
+  ]);
+  return { bodega: BODEGA, dias: DIAS_SALIDAS, desde, hasta, skus: cobertura(saldo.filas, salidas.filas), truncado: saldo.truncado || salidas.truncado, consultadoEn: new Date().toISOString() };
+}
+
 /* ¿Quién pide? Su propia sesión responde: el kiosko decide qué ve cada quien. */
 async function puede(autorizacion, apikey) {
   const r = await fetch(Deno.env.get("SUPABASE_URL") + "/rest/v1/rpc/kiosko_perfil", {
@@ -94,7 +155,7 @@ async function puede(autorizacion, apikey) {
   return (p?.secciones || []).some((s) => String(s).startsWith("3pd.")) ? p : false;
 }
 
-let copia = null, enCurso = null;
+let copia = null, enCurso = null, copiaCob = null, enCursoCob = null;
 
 if (globalThis.Deno?.serve) Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -106,6 +167,15 @@ if (globalThis.Deno?.serve) Deno.serve(async (req) => {
     const p = await puede(autorizacion, req.headers.get("apikey"));
     if (p === null) return responder({ codigo: "SESION", mensaje: "La sesión venció. Inicie sesión de nuevo." }, 401);
     if (!p) return responder({ codigo: "SIN_VISION", mensaje: "Su usuario no tiene visión de 3PD." }, 403);
+
+    if (new URL(req.url).searchParams.get("que") === "cobertura") {
+      if (copiaCob && Date.now() - copiaCob.en < COPIA_COBERTURA_MS) return responder(copiaCob.datos);
+      enCursoCob ??= leerCobertura(token).finally(() => { enCursoCob = null; });
+      const datos = await enCursoCob;
+      if (datos.error) return responder({ codigo: "SIN_COLUMNA", mensaje: "Las salidas de Iztech no traen el código del SKU.", columnas: datos.columnas }, 502);
+      copiaCob = { en: Date.now(), datos };
+      return responder(datos);
+    }
 
     if (copia && Date.now() - copia.en < COPIA_MS) return responder(copia.datos);
     enCurso ??= leerOcupacion(token).finally(() => { enCurso = null; });

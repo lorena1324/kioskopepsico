@@ -149,3 +149,46 @@ export function inconvenientes3pd(periodo, datos) {
     { clave: "nollego", nombre: "De ellas, citas que no llegaron", lista: periodo.filter(noLlego) },
   ].filter((x) => x.lista.length);
 }
+
+/* Vehículos de Maquila que J3 puede atender por día (dato de operación de PepsiCo).
+   RECEPCION-INLO no guarda el destino del vehículo, así que se mide por cargue y descargue;
+   el detalle por destino va como referencia. */
+export const PLAN_MQ = [
+  { tipo: "Cargue", nombre: "Cargues", min: 10, max: 13, detalle: ["Nacionales, arrumado: 5 a 8", "Para Innova: 5 en promedio"] },
+  { tipo: "Descargue", nombre: "Descargues", min: 10, max: 12, detalle: ["Paletizado Funza: 8 a 10", "Oriente: 2 en promedio"] },
+];
+
+/* Cargues y descargues de Maquila por día operativo, contra PLAN_MQ. "Ambos" cuenta en los dos.
+   El día en curso va a medias: no entra al promedio si hay días cerrados. */
+export function vehiculosMqPorDia(datos, hoy = diaOperativo(Date.now(), datos.corte)) {
+  const hasta = datos.hasta < hoy ? datos.hasta : hoy, dias = [];
+  for (let d = datos.desde; d <= hasta; d = sumarDias(d, 1)) dias.push(d);
+  const lista = operativos(delPeriodo(datos)).filter((v) => v.canal === "MQ");
+  const diaDe = (v) => diaOperativo(aFecha(v.horaEntrada)?.getTime() ?? 0, datos.corte);
+  const porDia = dias.map((dia) => {
+    const l = lista.filter((v) => diaDe(v) === dia);
+    return { dia, enCurso: dia === hoy, ...Object.fromEntries(PLAN_MQ.map((p) => [p.tipo, l.filter((v) => v.tipo === p.tipo || v.tipo === "Ambos").length])) };
+  });
+  const cerrados = porDia.some((x) => !x.enCurso) ? porDia.filter((x) => !x.enCurso) : porDia;
+  const tipos = PLAN_MQ.map((p) => {
+    const n = cerrados.map((x) => x[p.tipo]);
+    const promedio = n.length ? suma(n, (x) => x) / n.length : null;
+    return { ...p, promedio, dentro: n.filter((x) => x >= p.min && x <= p.max).length, debajo: n.filter((x) => x < p.min).length, encima: n.filter((x) => x > p.max).length, dias: n.length,
+      nivel: promedio === null ? "normal" : promedio > p.max ? "malo" : promedio < p.min ? "medio" : "bueno" };
+  });
+  return { porDia, tipos, dias: cerrados.length, soloHoy: !porDia.some((x) => !x.enCurso) };
+}
+
+/* Meta de PepsiCo para 3PD: días de inventario por SKU. */
+export const META_DIAS_INVENTARIO = 7.8;
+
+/* Días de inventario: saldo sobre salidas por día. El total se mide en cajas, la unidad de casi todo J3. */
+export function resumenCobertura(c, meta = META_DIAS_INVENTARIO) {
+  const skus = c.skus.map((s) => ({ ...s, nivel: s.cobertura === null ? "normal" : s.cobertura <= meta ? "bueno" : "malo" }))
+    .sort((a, b) => (b.cobertura ?? Infinity) - (a.cobertura ?? Infinity));
+  const cajas = skus.filter((s) => s.unidad === "CARTON"), porDia = suma(cajas, (s) => s.porDia);
+  return {
+    meta, skus, total: porDia ? suma(cajas, (s) => s.saldo) / porDia : null,
+    enMeta: skus.filter((s) => s.nivel === "bueno").length, sobre: skus.filter((s) => s.nivel === "malo").length, sinSalidas: skus.filter((s) => s.nivel === "normal").length,
+  };
+}

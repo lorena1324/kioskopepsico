@@ -68,3 +68,26 @@ test("las vistas de capacidad no son permisos nuevos", () => {
   assert.equal(ASIGNABLES.length, 8);
   for (const r of Object.values(ROLES)) assert.ok(r.secciones.every((s) => !SECCIONES[s].permiso));
 });
+
+test("Maquila: cargues y descargues por día contra la capacidad; Ambos cuenta en los dos y hoy no promedia", async () => {
+  const { vehiculosMqPorDia } = await import("../public/js/capacidad.js");
+  const mq = (id, d, h, tipo, extra) => ({ id, placa: id, canal: "MQ", tipo, horaEntrada: `${d}T${h}`, horaSalida: null, historial: [], ...extra });
+  const l = [
+    ...Array.from({ length: 11 }, (_, i) => mq(`c${i}`, "2026-11-20", "08:00", "Cargue")), mq("a", "2026-11-20", "09:00", "Ambos"),
+    ...Array.from({ length: 9 }, (_, i) => mq(`d${i}`, "2026-11-21", "08:00", "Descargue")), mq("x", "2026-11-21", "08:00", "Cargue", { cancelado: true }),
+    mq("o", "2026-11-21", "08:00", "Cargue", { canal: "3PD" }), mq("h", "2026-11-22", "08:00", "Cargue"),
+  ];
+  const q = vehiculosMqPorDia({ corte: 6, desde: "2026-11-20", hasta: "2026-11-22", vehiculos: l }, "2026-11-22");
+  assert.deepEqual(q.porDia.map((x) => [x.dia, x.Cargue, x.Descargue, x.enCurso]), [["2026-11-20", 12, 1, false], ["2026-11-21", 0, 9, false], ["2026-11-22", 1, 0, true]]);
+  assert.deepEqual(q.tipos.map((t) => [t.tipo, t.promedio, t.dentro, t.debajo, t.nivel]), [["Cargue", 6, 1, 1, "medio"], ["Descargue", 5, 0, 2, "medio"]]);
+  assert.equal(vehiculosMqPorDia({ corte: 6, desde: "2026-11-22", hasta: "2026-11-22", vehiculos: l }, "2026-11-22").soloHoy, true);
+});
+
+test("días de inventario: meta 7,8 por SKU; el total en cajas y los sin salidas aparte", async () => {
+  const { resumenCobertura } = await import("../public/js/capacidad.js");
+  const s = (codigo, saldo, porDia, unidad = "CARTON") => ({ codigo, unidad, saldo, porDia, cobertura: porDia ? saldo / porDia : null });
+  const r = resumenCobertura({ skus: [s("a", 78, 10), s("b", 79, 10), s("c", 50, 0), s("d", 5, 1, "UND")] });
+  assert.deepEqual(r.skus.map((x) => [x.codigo, x.nivel]), [["c", "normal"], ["b", "malo"], ["a", "bueno"], ["d", "bueno"]]);
+  assert.deepEqual([r.enMeta, r.sobre, r.sinSalidas, r.total], [2, 1, 1, (78 + 79 + 50) / 20]);
+  assert.equal(resumenCobertura({ skus: [] }).total, null);
+});

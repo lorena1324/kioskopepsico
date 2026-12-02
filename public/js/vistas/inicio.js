@@ -112,7 +112,7 @@ function tarjeta3pd(d, x, perfil) {
   const c = resumenCitas(x.v3.lista), r = [];
   if (ve("3pd.vehiculos")) r.push(renglon("3pd.vehiculos", "camion", "Entraron", num(x.v3.entradas)), renglon("3pd.vehiculos", "check", "Despachados", num(x.v3.salidas), tendencia(x.v3.cambioSalidas)), renglon("3pd.vehiculos", "alerta", "Cancelados", num(x.v3.cancelados)));
   if (ve("3pd.tiempos")) r.push(renglon("3pd.tiempos", "calendario", "A la hora de su cita", c.enHora === null ? "Sin citas" : pct(c.enHora)));
-  const aro = ve("3pd.tiempos") ? `<a class="aro" href="#/3pd.tiempos">${anillo(x.v3.meta.pct, "Meta de muelle")}<small>${x.v3.meta.conMeta ? `${num(x.v3.meta.enMeta)} de ${num(x.v3.meta.conMeta)} a tiempo` : "Sin salidas con meta"}</small></a>` : "";
+  const aro = ve("3pd.tiempos") ? `<a class="aro" href="#/3pd.tiempos">${anillo(x.v3.meta.pct, "Menos de 4 h")}<small>${x.v3.meta.conMeta ? `${num(x.v3.meta.enMeta)} de ${num(x.v3.meta.conMeta)} en muelle` : "Sin salidas"}</small></a>` : "";
   const veh = ve("3pd.vehiculos") || ve("3pd.muelles") ? `<a class="subtarjeta" href="#/${ve("3pd.muelles") ? "3pd.muelles" : "3pd.vehiculos"}"><h3>${icono("camion")}Vehículos en operación</h3><div class="duo"><span><small>En muelle</small><b>${num(x.v3.muelle)}</b></span><span><small>En patio</small><b>${num(x.v3.patio)}</b></span></div></a>` : "";
   return `<section class="op" data-grupo="3pd">${encabezado}<div class="op-cuerpo">${aro}<div class="renglones">${r.join("")}</div>${veh}</div></section>`;
 }
@@ -122,10 +122,10 @@ function anden(datos) {
   const j = ocupacionJ3(datos), patio = datos.vehiculos.filter((v) => v.canal === "3PD" && enPatio(v)).length;
   const puertas = j.lista.map(({ n, vehiculo: v, otro, ocupado }) => {
     const s = v ? situacion(v, datos.config) : null;
-    const texto = v ? `Muelle ${n}: ${v.placa}, ${dur(s.min)}${s.meta ? ` de ${dur(s.meta)}` : ""}` : otro ? `Muelle ${n}: vehículo de Maquila` : `Muelle ${n}: libre`;
-    return `<button type="button" class="muelle ${v ? s.nivel : otro ? "otro" : "libre"}" data-grupo="${otro && !v ? "mq" : "3pd"}" data-dialogo="muelle:${e(n)}" data-tip="${e(texto)}" aria-label="${e(texto)}"><b class="num">${e(n)}</b>${muelleSvg(ocupado)}<strong>${v ? e(v.placa) : otro ? "Maquila" : "Libre"}</strong><small>${v ? `${e(dur(s.min))}${s.meta ? ` de ${e(dur(s.meta))}` : ""}` : "&nbsp;"}</small></button>`;
+    const texto = v ? `Muelle ${n}: ${v.placa}, ${dur(s.min)}` : otro ? `Muelle ${n}: vehículo de Maquila` : `Muelle ${n}: libre`;
+    return `<button type="button" class="muelle ${v ? s.nivel : otro ? "otro" : "libre"}" data-grupo="${otro && !v ? "mq" : "3pd"}" data-dialogo="muelle:${e(n)}" data-tip="${e(texto)}" aria-label="${e(texto)}"><b class="num">${e(n)}</b>${muelleSvg(ocupado)}<strong>${v ? e(v.placa) : otro ? "Maquila" : "Libre"}</strong><small>${v ? `${e(dur(s.min))}` : "&nbsp;"}</small></button>`;
   }).join("");
-  return `<section class="anden"><header><h2>Muelles de J3 ahora</h2><p>${num(j.ocupados)} de ${num(j.total)} ocupados, ${num(patio)} de 3PD en patio</p><ul class="clave"><li class="bueno">En tiempo</li><li class="medio">Pasó la meta</li><li class="malo">Dobló la meta</li><li class="otro">Maquila</li></ul><a class="enlace" href="#/3pd.muelles">Ver muelles y patio</a></header><div class="puertas" style="--n:${j.total}">${puertas}</div></section>`;
+  return `<section class="anden"><header><h2>Muelles de J3 ahora</h2><p>${num(j.ocupados)} de ${num(j.total)} ocupados, ${num(patio)} de 3PD en patio</p><ul class="clave"><li class="bueno">Menos de 4 h</li><li class="malo">4 h o más</li><li class="otro">Maquila</li></ul><a class="enlace" href="#/3pd.muelles">Ver muelles y patio</a></header><div class="puertas" style="--n:${j.total}">${puertas}</div></section>`;
 }
 
 const itemNovedad = (a) => `<a class="novedad ${NIVEL[a.gravedad][0]}" href="#/${a.seccion}">${icono(a.gravedad === "alta" ? "alerta" : a.gravedad === "media" ? "reloj" : "info")}<span><b>${e(a.titulo)}</b><small>${a.grupo === "mq" ? "Maquila" : "3PD"}: ${e(a.detalle)}</small></span><em>${NIVEL[a.gravedad][1]}</em></a>`;
@@ -138,7 +138,7 @@ function pintar(d, { perfil, rango, filtros }) {
   const fallas = Object.values(d).some((y) => y?.error);
   const control = serios ? ["medio", "alerta", "Requiere atención", serios === 1 ? "1 novedad por atender" : `${serios} novedades por atender`]
     : fallas ? ["normal", "info", "Información incompleta", "Ver qué falta por conectar"] : ["bueno", "check", "Operación en control", "Sin novedades por atender"];
-  const series = [...(ve("mq.cumplimiento") ? [{ k: "mq", nombre: "Maquila: cumplimiento" }] : []), ...(ve("3pd.tiempos") ? [{ k: "tpd", nombre: "3PD: meta de muelle" }] : [])];
+  const series = [...(ve("mq.cumplimiento") ? [{ k: "mq", nombre: "Maquila: cumplimiento" }] : []), ...(ve("3pd.tiempos") ? [{ k: "tpd", nombre: "3PD: menos de 4 h en muelle" }] : [])];
   return `<div class="pano">
     <div class="kpis">
       ${grupos.length ? kpi("vehiculos", "camion", "Vehículos gestionados", num(total), tendencia(antes === null ? null : cambio(total, antes))) : ""}

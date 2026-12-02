@@ -1,5 +1,5 @@
 /* Capacidad de Maquila y 3PD. Sin pantalla: se prueba solo. Lo que no hay queda en null. */
-import { aFecha, cumpleMeta, delPeriodo, diaOperativo, metaMuelle, muelles, noLlego, operativos, resumenCitas, sumarDias, tiempos, tramoCita } from "./calculo.js";
+import { aFecha, LIMITE_MIN, cumpleMeta, delPeriodo, diaOperativo, muelles, noLlego, operativos, resumenCitas, sumarDias, tiempos, tramoCita } from "./calculo.js";
 import { cambio } from "./resumen.js";
 
 export const MESES_ATRAS = 6;
@@ -140,10 +140,10 @@ export function capacidad3pd(datos, extra = [], previos = []) {
 
 /* Lo que salió mal, con los vehículos que lo forman. */
 export function inconvenientes3pd(periodo, datos) {
-  const ops = operativos(periodo), limite = Number(datos.config.limitePatio) || 0;
+  const ops = operativos(periodo), limite = LIMITE_MIN;
   return [
-    { clave: "muelle", nombre: "Pasaron su meta de muelle", lista: ops.filter((v) => v.horaSalida && metaMuelle(v, datos.config) && tiempos(v).muelle > metaMuelle(v, datos.config)) },
-    { clave: "patio", nombre: "Esperaron más del límite en patio", lista: limite ? ops.filter((v) => tiempos(v).patio >= limite) : [] },
+    { clave: "muelle", nombre: "Pasaron 4 horas en muelle", lista: ops.filter((v) => v.horaSalida && tiempos(v).muelle >= limite) },
+    { clave: "patio", nombre: "Pasaron 4 horas en patio", lista: limite ? ops.filter((v) => tiempos(v).patio >= limite) : [] },
     { clave: "tarde", nombre: "Llegaron 31 min o más después de su cita", lista: ops.filter((v) => tramoCita(v) === "muy-tarde") },
     { clave: "cancelado", nombre: "Operaciones canceladas", lista: periodo.filter((v) => v.cancelado) },
     { clave: "nollego", nombre: "De ellas, citas que no llegaron", lista: periodo.filter(noLlego) },

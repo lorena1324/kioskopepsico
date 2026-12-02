@@ -22,7 +22,7 @@ test("hoy se compara con ayer hasta la misma hora", () => {
 });
 
 test("vehículos: solo su canal, sin cancelados en las cifras", () => {
-  const x = vehiculosDe(datos(dia, [veh(dia, 50), veh(dia, 59, { historial: [{ fecha: `${dia}T08:00`, tipo: "entrada", ubicacion: "Muelle 1" }, { fecha: `${dia}T09:30`, tipo: "salida" }] }), veh(dia, 10, { canal: "Otro" }), veh(dia, 10, { cancelado: true })]), null, "3PD", r);
+  const x = vehiculosDe(datos(dia, [veh(dia, 50), veh(dia, 59, { historial: [{ fecha: `${dia}T08:00`, tipo: "entrada", ubicacion: "Muelle 1" }, { fecha: `${dia}T12:00`, tipo: "salida" }] }), veh(dia, 10, { canal: "Otro" }), veh(dia, 10, { cancelado: true })]), null, "3PD", r);
   assert.deepEqual([x.entradas, x.salidas, x.cancelados, x.meta.pct, x.cambioEntradas], [2, 2, 1, 50, null]);
 });
 

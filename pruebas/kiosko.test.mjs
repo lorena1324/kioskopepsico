@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cumpleMeta, delPeriodo, desfaseCita, diaOperativo, metaMuelle, muelles, nivel, operativos, promedioLugar, resumenCitas, tiempos } from "../public/js/calculo.js";
+import { cumpleMeta, delPeriodo, desfaseCita, diaOperativo, LIMITE_MIN, metaMuelle, muelles, nivel, operativos, promedioLugar, resumenCitas, situacion, tiempos } from "../public/js/calculo.js";
 import { celdaCsv, e } from "../public/js/ui.js";
 import maquila from "../netlify/functions/maquila.mjs";
 
@@ -30,15 +30,18 @@ test("el promedio no cuenta a quien no pasó por el lugar, y lo cancelado no mid
   const l = [v("Patio", 20), v("Muelle 1", 40), v("Patio", 30), v("Patio", 59, { cancelado: true }), { ...v("Patio", 50), horaSalida: null }];
   assert.deepEqual(promedioLugar(operativos(l), "patio"), { promedio: 25, n: 2 });
   assert.equal(promedioLugar([], "muelle").promedio, null);
-  const config = { tipologias: [{ id: "x", tiempos: { Cargue: { meta: 40 } } }] };
-  assert.deepEqual(cumpleMeta([v("Muelle 1", 40, { tipologia: "x", tipo: "Cargue" }), v("Muelle 1", 41, { tipologia: "x", tipo: "Cargue" })], config), { conMeta: 2, enMeta: 1, pct: 50 });
+  const sale = (h) => ({ horaSalida: "x", historial: [{ fecha: "2026-11-30T08:00", tipo: "entrada", ubicacion: "Muelle 1" }, { fecha: `2026-11-30T${h}`, tipo: "salida" }] });
+  assert.deepEqual(cumpleMeta([sale("11:59"), sale("12:00")], {}), { conMeta: 2, enMeta: 1, pct: 50 });
 });
 
-test("meta de muelle: paletizado, Ambos = suma y sin meta no alerta", () => {
-  const config = { tipologias: [{ id: "x", tiempos: { Cargue: { meta: 100, metaPaletizado: 40 }, Descargue: { meta: 60 } } }] };
-  assert.equal(metaMuelle({ tipologia: "x", tipo: "Cargue", modalidad: "Paletizado" }, config), 40);
-  assert.equal(metaMuelle({ tipologia: "x", tipo: "Ambos", horaSalida: "x" }, config), 160);
-  assert.equal(nivel(9999, metaMuelle({ tipologia: "otra", tipo: "Cargue" }, config)), "normal");
+test("máximo 4 horas, igual en muelle y en patio, sin importar el tipo de vehículo", () => {
+  const config = { limitePatio: 30, tipologias: [{ id: "x", tiempos: { Cargue: { meta: 100, metaPaletizado: 40 } } }] };
+  assert.equal(LIMITE_MIN, 240);
+  assert.equal(metaMuelle({ tipologia: "x", tipo: "Cargue", modalidad: "Paletizado" }, config), 240);
+  assert.deepEqual([nivel(239), nivel(240)], ["bueno", "malo"]);
+  const ahora = Date.parse("2026-11-30T12:00:00-05:00");
+  const patio = (h) => situacion({ horaEntrada: `2026-11-30T${h}:00-05:00`, ubicacion: "Patio", historial: [] }, config, ahora);
+  assert.deepEqual([patio("08:01").nivel, patio("08:00").nivel, patio("08:00").meta], ["bueno", "malo", 240]);
 });
 
 test("muelles: 8 por defecto, y los del otro canal no salen libres", () => {

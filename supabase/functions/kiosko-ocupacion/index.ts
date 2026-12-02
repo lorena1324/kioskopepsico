@@ -22,7 +22,8 @@
    ========================================================= */
 
 const URL_BASE = "https://zhllvr6nqg.execute-api.us-west-2.amazonaws.com/prod/views/";
-const VISTA = "User.BI.InventoryBalance.List.View1";
+/* La primera que traiga la ubicación de cada saldo. */
+const VISTAS = ["User.BI.InventoryBalance.List.View1", "User.BI.InventoryDaily.List.View1"];
 const BODEGA = "J3";
 const TOMA = 10000;
 const MAX_PAGINAS = 30;
@@ -60,8 +61,8 @@ export function contar(filas, col, bodega = BODEGA) {
   return ocupadas;
 }
 
-async function consulta(token, parametros) {
-  const r = await fetch(URL_BASE + VISTA + "?" + new URLSearchParams(parametros), { headers: { token, Accept: "application/json" }, signal: AbortSignal.timeout(50_000) });
+async function consulta(token, parametros, vista) {
+  const r = await fetch(URL_BASE + vista + "?" + new URLSearchParams(parametros), { headers: { token, Accept: "application/json" }, signal: AbortSignal.timeout(50_000) });
   if (!r.ok) throw new Error("Iztech respondió HTTP " + r.status);
   const c = await r.json();
   // Con el token mal puesto Iztech responde HTTP 200 con otro `code`.
@@ -71,9 +72,15 @@ async function consulta(token, parametros) {
 
 export async function leerOcupacion(token) {
   // Primero una fila, para saber cómo se llaman las columnas.
-  const primera = await consulta(token, { take: "1", skip: "0" });
-  const col = columnasDe(primera[0]);
-  if (!col.ubicacion) return { error: "SIN_COLUMNA", columnas: Object.keys(primera[0] || {}) };
+  let col = null, vista = null;
+  const vistas = {};
+  for (const v of VISTAS) {
+    const primera = await consulta(token, { take: "1", skip: "0" }, v);
+    vistas[v] = Object.keys(primera[0] || {});
+    const c = columnasDe(primera[0]);
+    if (c.ubicacion) { col = c; vista = v; break; }
+  }
+  if (!col) return { error: "SIN_COLUMNA", columnas: vistas };
 
   // Filtro fijo (nada que venga del usuario entra al where de Iztech).
   const where = col.bodega ? `"${col.bodega}"='${BODEGA}'` : "";
@@ -81,7 +88,7 @@ export async function leerOcupacion(token) {
   const filas = [];
   let paginas = 0;
   for (let skip = 0; paginas < MAX_PAGINAS; skip += TOMA) {
-    const p = await consulta(token, { take: String(TOMA), skip: String(skip), select, ...(where ? { where } : {}), orderby: col.ubicacion });
+    const p = await consulta(token, { take: String(TOMA), skip: String(skip), select, ...(where ? { where } : {}), orderby: col.ubicacion }, vista);
     filas.push(...p);
     paginas++;
     if (p.length < TOMA) break;
@@ -89,7 +96,7 @@ export async function leerOcupacion(token) {
   const ocupadas = contar(filas, col);
   return {
     bodega: BODEGA, ocupadas: ocupadas.size, filas: filas.length, truncado: paginas >= MAX_PAGINAS,
-    consultadoEn: new Date().toISOString(), columnas: col, ejemplos: [...ocupadas].slice(0, 8),
+    consultadoEn: new Date().toISOString(), vista, columnas: col, ejemplos: [...ocupadas].slice(0, 8),
   };
 }
 

@@ -127,7 +127,7 @@ const tpd = {
         ${kpi("reloj", "Ocupación del periodo", ent(k.muelles.general), conMq ? "muelles, 3PD y Maquila" : "muelles, solo 3PD", "ocupacion")}
         ${kpi("calendario", "Capacidad diaria usada", k.usoDiario === null ? "Sin configurar" : ent(k.usoDiario), k.capacidad ? `${dec(k.entradas / dias)} de ${num(k.capacidad)} vehículos` : "", "capacidad")}
         ${kpi("camion", "Vehículos despachados", num(k.despachados), `de ${num(k.entradas)} que entraron`, "despachados")}
-        ${kpi("check", "Meta de muelle", ent(k.meta.pct), k.meta.conMeta ? `${num(k.meta.enMeta)} de ${num(k.meta.conMeta)}` : "sin salidas con meta", "muelle", "verde")}
+        ${kpi("check", "Menos de 4 h en muelle", ent(k.meta.pct), k.meta.conMeta ? `${num(k.meta.enMeta)} de ${num(k.meta.conMeta)}` : "sin salidas", "muelle", "verde")}
         ${kpi("barras", "Pico adentro a la vez", num(k.pico), "vehículos", "capacidad")}
       </div>
       <div class="rejilla">
@@ -137,7 +137,7 @@ const tpd = {
         ${panel("Inconvenientes", k.inconvenientes.length ? `<div class="lista">${k.inconvenientes.map((x) => problema(x.nombre, num(x.lista.length), "Ver los vehículos", `inc:${x.clave}`)).join("")}</div>` : vacio("No se registraron inconvenientes en el periodo."), { nota: cuando(rango) })}
         ${panel("Por tipo de operación", tabla([{ t: "Operación", v: (t) => `<b>${t.tipo === "Ambos" ? "Cargue y descargue" : t.tipo}</b>` }, { t: "Entraron", c: "n", v: (t) => num(t.entradas) }, { t: "Despachados", c: "n", v: (t) => num(t.despachados) }, { t: "Promedio en muelle", c: "n", v: (t) => dur(t.promedio) }], k.tipos, ""), { clase: "doble" })}
         ${!d.meses.error ? panel("Comparativo por mes", comparativo(d.meses, [
-          { nombre: "Entraron", v: (m) => num(m.entradas) }, { nombre: "Despachados", v: (m) => `<b>${num(m.despachados)}</b>` }, { nombre: "Meta de muelle", v: (m) => ent(m.meta) }, { nombre: "A la hora de su cita", v: (m) => ent(m.citas) },
+          { nombre: "Entraron", v: (m) => num(m.entradas) }, { nombre: "Despachados", v: (m) => `<b>${num(m.despachados)}</b>` }, { nombre: "Menos de 4 h en muelle", v: (m) => ent(m.meta) }, { nombre: "A la hora de su cita", v: (m) => ent(m.citas) },
           { nombre: "Despachados por día", v: (m) => dec(m.porDia) }, { nombre: "Variación por día contra el mes anterior", v: (m) => variacion(m.variacion) }]), { clase: "ancho", nota: "Despachados por día y variación cuentan solo días cerrados con movimiento." }) : ""}
       </div></div>`;
   },
@@ -146,9 +146,9 @@ const tpd = {
     if (d.v.error) return null;
     const k = capacidad3pd(d.v, deMas(d).extra, deMas(d).previos), conf = d.v.config;
     const lista = (l, vacia, motivo) => tabla([{ t: "Placa", v: (v) => `<b>${e(v.placa)}</b>` }, { t: "Tipo", v: (v) => `${e(v.tipo)}<small>${e(nombreTipologia(v, conf))}</small>` }, { t: "Cita", v: (v) => e(v.programado ? fechaHora(v.horaProgramacion) : "Sin cita") }, { t: "Entrada", v: (v) => e(v.cancelado && !v.llegoCancelado ? "No llegó" : fechaHora(v.horaEntrada)) },
-      { t: "Patio", c: "n", v: (v) => dur(tiempos(v).patio) }, { t: "Muelle", c: "n", v: (v) => { const m = metaMuelle(v, conf); return `${dur(tiempos(v).muelle)}${m ? `<small>meta ${dur(m)}</small>` : ""}`; } }, motivo ? { t: "Motivo", v: (v) => e(v.motivoCancelacion === undefined ? "No disponible" : v.motivoCancelacion || "Sin registrar") } : { t: "Estado", v: situacionTexto }], l, vacia);
+      { t: "Patio", c: "n", v: (v) => dur(tiempos(v).patio) }, { t: "Muelle", c: "n", v: (v) => { const m = metaMuelle(v, conf); return `${dur(tiempos(v).muelle)}${tiempos(v).muelle >= m ? "<small>4 h o más</small>" : ""}`; } }, motivo ? { t: "Motivo", v: (v) => e(v.motivoCancelacion === undefined ? "No disponible" : v.motivoCancelacion || "Sin registrar") } : { t: "Estado", v: situacionTexto }], l, vacia);
     if (clave === "despachados") return { titulo: "Vehículos despachados", nota: `${num(k.despachados)} de ${num(k.entradas)} que entraron.`, cuerpo: lista(k.lista.filter((v) => v.horaSalida), "Todavía no se ha despachado ninguno.") };
-    if (clave === "muelle") return { titulo: "Meta de muelle", nota: "Los que pasaron su meta, del que más tardó al que menos.", cuerpo: lista(k.lista.filter((v) => v.horaSalida && metaMuelle(v, conf) && tiempos(v).muelle > metaMuelle(v, conf)).sort((a, b) => tiempos(b).muelle - tiempos(a).muelle), "Todos cumplieron su meta.") };
+    if (clave === "muelle") return { titulo: "Pasaron 4 horas en muelle", nota: "Del que más tardó al que menos. El máximo es 4 horas.", cuerpo: lista(k.lista.filter((v) => v.horaSalida && tiempos(v).muelle >= metaMuelle()).sort((a, b) => tiempos(b).muelle - tiempos(a).muelle), "Ninguno pasó 4 horas en muelle.") };
     if (clave === "j3") return dialogoJ3(d.v);
     if (clave === "almacen") return dialogoAlmacen(d.alm);
     if (clave === "ocupacion") return { titulo: "Ocupación del periodo", nota: "Tiempo con vehículo sobre el tiempo transcurrido. Dos vehículos a la vez en el mismo muelle cuentan una sola vez.", cuerpo: tabla([{ t: "Muelle", v: (m) => `<b>${e(m.n)}</b>` }, { t: "Tiempo ocupado", c: "n", v: (m) => dur(m.minutos) }, { t: "Ocupación", c: "n", v: (m) => ent(m.ocupacion) }], k.muelles.lista, "") };

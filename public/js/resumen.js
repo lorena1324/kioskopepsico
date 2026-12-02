@@ -73,21 +73,21 @@ export function novedades(d, r) {
     for (const v of x.vehiculos.filter((z) => !z.horaSalida)) {
       const s = situacion(v, x.config);
       if (s.nivel !== "medio" && s.nivel !== "malo") continue;
-      pon(grupo, s.nivel === "malo" ? "alta" : "media", `${v.placa} pasó su meta en ${s.lugar.toLowerCase()}${s.lugar === "Muelle" && v.numeroMuelle ? ` ${v.numeroMuelle}` : ""}`, `Lleva ${dur(s.min)}, meta ${dur(s.meta)}`, seccion);
+      pon(grupo, s.nivel === "malo" ? "alta" : "media", `${v.placa} lleva más de 4 horas en ${s.lugar.toLowerCase()}${s.lugar === "Muelle" && v.numeroMuelle ? ` ${v.numeroMuelle}` : ""}`, `Lleva ${dur(s.min)}, el máximo es 4 h`, seccion);
     }
   }
   return l.sort((a, b) => GRAVEDAD[a.gravedad] - GRAVEDAD[b.gravedad]);
 }
 
-/* Promedio simple de lo que se pueda medir: producción de Maquila y meta de muelle de 3PD. */
+/* Promedio simple de lo que se pueda medir: producción de Maquila y 3PD atendidos en menos de 4 horas. */
 export function cumplimientoGeneral(d, v3) {
   const partes = [];
   if (hay(d.c) && d.c.mfr.cumplimiento !== null) partes.push({ nombre: "Maquila", detalle: "Cajas fabricadas contra lo programado", valor: d.c.mfr.cumplimiento, seccion: "mq.cumplimiento" });
-  if (v3 && v3.meta.pct !== null) partes.push({ nombre: "3PD", detalle: "Vehículos que cumplieron su meta de muelle", valor: v3.meta.pct, seccion: "3pd.tiempos" });
+  if (v3 && v3.meta.pct !== null) partes.push({ nombre: "3PD", detalle: "Vehículos que salieron del muelle en menos de 4 horas", valor: v3.meta.pct, seccion: "3pd.tiempos" });
   return { valor: partes.length ? partes.reduce((a, p) => a + p.valor, 0) / partes.length : null, partes };
 }
 
-/* Un punto por día: Maquila = cumplimiento del día; 3PD = meta de muelle de los que entraron ese día. */
+/* Un punto por día: Maquila = cumplimiento del día; 3PD = atendidos en menos de 4 horas, de los que entraron ese día. */
 export function evolucion(c, v, r) {
   const porDia = new Map();
   for (let d = r.desde; d <= r.hasta; d = sumarDias(d, 1)) porDia.set(d, { dia: d, mq: null, tpd: null, lista: [] });

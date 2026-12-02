@@ -76,39 +76,26 @@ export function tiempos(v, ahora = Date.now()) {
   return { patio: Math.round(r.patio), muelle: Math.round(r.muelle) };
 }
 
-function metaTipo(tip, tipo, modalidad) {
-  const t = tip?.tiempos?.[tipo];
-  if (!t) return 0;
-  return modalidad === "Paletizado" && t.metaPaletizado ? t.metaPaletizado : t.meta || 0;
-}
+/* Regla de PepsiCo: ningún vehículo puede pasar 4 horas, ni en muelle ni en patio.
+   Reemplaza las metas por tipo de vehículo y el límite de patio de RECEPCION-INLO. */
+export const LIMITE_MIN = 240;
 
-/* Meta de muelle en minutos; 0 = nadie la ha configurado. */
-export function metaMuelle(v, config) {
-  const tip = (config?.tipologias || []).find((t) => t.id === v.tipologia);
-  const tipo = v.horaSalida ? v.tipo : v.avanceTipo || v.tipo;
-  const directo = metaTipo(tip, tipo, v.modalidad);
-  if (directo) return directo;
-  if (tipo === "Ambos") {
-    const c = metaTipo(tip, "Cargue", v.modalidad), d = metaTipo(tip, "Descargue", v.modalidad);
-    if (c && d) return c + d;
-  }
-  return 0;
-}
+/* Se conserva el nombre: todas las cifras de "a tiempo" en muelle usan este límite. */
+export const metaMuelle = () => LIMITE_MIN;
 
-/* Pasar la meta = atención; doblarla = urgente. Sin meta nunca hay alerta. */
-export const nivel = (min, meta) => (!meta ? "normal" : min >= meta * 2 ? "malo" : min >= meta ? "medio" : "bueno");
+/* Antes de las 4 horas va bien; desde las 4 horas, se pasó. */
+export const nivel = (min, limite = LIMITE_MIN) => (!limite ? "normal" : min >= limite ? "malo" : "bueno");
 
 export const enMuelle = (v) => !v.horaSalida && (v.ubicacion === "Muelle" || (v.destino || "").startsWith("Muelle"));
 export const enPatio = (v) => !v.horaSalida && !enMuelle(v);
 
 export function situacion(v, config, ahora = Date.now()) {
   if (enMuelle(v)) {
-    const min = tiempos(v, ahora).muelle, meta = metaMuelle(v, config);
-    return { lugar: "Muelle", min, meta, nivel: nivel(min, meta) };
+    const min = tiempos(v, ahora).muelle;
+    return { lugar: "Muelle", min, meta: LIMITE_MIN, nivel: nivel(min) };
   }
   const min = Math.max(0, Math.round((ahora - (aFecha(v.horaEntrada)?.getTime() ?? ahora)) / 60000));
-  const meta = Number(config?.limitePatio) || 0;
-  return { lugar: "Patio", min, meta, nivel: nivel(min, meta) };
+  return { lugar: "Patio", min, meta: LIMITE_MIN, nivel: nivel(min) };
 }
 
 export function muelles(datos) {
@@ -137,10 +124,10 @@ export function promedioLugar(lista, lugar) {
   return { promedio: min.length ? Math.round(promedio(min)) : null, n: min.length };
 }
 
-/* Cumplimiento de la meta de muelle, vehículo por vehículo. */
+/* Vehículos que salieron del muelle antes de las 4 horas. */
 export function cumpleMeta(lista, config) {
-  const con = lista.filter((v) => v.horaSalida && metaMuelle(v, config));
-  const en = con.filter((v) => tiempos(v).muelle <= metaMuelle(v, config)).length;
+  const con = lista.filter((v) => v.horaSalida);
+  const en = con.filter((v) => tiempos(v).muelle < LIMITE_MIN).length;
   return { conMeta: con.length, enMeta: en, pct: con.length ? Math.round((en / con.length) * 100) : null };
 }
 

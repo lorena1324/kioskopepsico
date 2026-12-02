@@ -34,7 +34,7 @@ test("ocupación: lee por páginas con filtro fijo y avisa si no halla la column
   assert.equal(pedidos[1].get("where"), `"WarehouseCode"='J3'`);
   assert.equal(pedidos.length, 3);
   globalThis.fetch = async () => new Response(JSON.stringify({ code: 200, message: [{ Algo: 1 }] }));
-  assert.deepEqual(await leerOcupacion("t"), { error: "SIN_COLUMNA", columnas: ["Algo"] });
+  assert.deepEqual(await leerOcupacion("t"), { error: "SIN_COLUMNA", columnas: { "User.BI.InventoryBalance.List.View1": ["Algo"], "User.BI.InventoryDaily.List.View1": ["Algo"] } });
   globalThis.fetch = async () => new Response(JSON.stringify({ code: 406, message: "token" }));
   await assert.rejects(leerOcupacion("t"), /code 406/);
 });

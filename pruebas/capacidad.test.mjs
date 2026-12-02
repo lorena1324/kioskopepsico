@@ -21,7 +21,7 @@ test("el mes que empieza se compara por día cerrado, no por su total", () => {
 });
 
 test("meses 3PD: sin cancelados ni otros canales", () => {
-  const l = meses3pd([v("a", 1, "08:00", "08:50"), v("b", 1, "09:00", "11:00"), v("c", 1, "09:00", "11:00", { canal: "Otro" }), v("d", 1, "09:00", "11:00", { cancelado: true })], datos([]).config, 6, "2026-11-30", "2026-12-01");
+  const l = meses3pd([v("a", 1, "08:00", "08:50"), v("b", 1, "09:00", "13:00"), v("c", 1, "09:00", "11:00", { canal: "Otro" }), v("d", 1, "09:00", "11:00", { cancelado: true })], datos([]).config, 6, "2026-11-30", "2026-12-01");
   assert.deepEqual([l.at(-1).entradas, l.at(-1).despachados, l.at(-1).meta, l.at(-1).porDia], [2, 2, 50, 2]);
 });
 
@@ -46,7 +46,7 @@ test("pico: el que sale libera el puesto para el que entra", () => {
 });
 
 test("3PD: capacidad sin configurar queda vacía y los inconvenientes traen sus vehículos", () => {
-  const l = [v("a", 1, "08:00", "08:50"), v("b", 1, "09:00", "11:00", { programado: true, horaProgramacion: `${dia}T08:00` }), v("x", 1, "09:00", "09:00", { cancelado: true, motivoCancelacion: "M" })];
+  const l = [v("a", 1, "08:00", "11:59"), v("b", 1, "09:00", "13:00", { programado: true, horaProgramacion: `${dia}T08:00` }), v("x", 1, "09:00", "09:00", { cancelado: true, motivoCancelacion: "M" })];
   const k = capacidad3pd(datos(l));
   assert.deepEqual([k.entradas, k.despachados, k.usoDiario, k.meta.pct], [2, 2, null, 50]);
   assert.deepEqual(k.inconvenientes.map((x) => [x.clave, x.lista.length]), [["muelle", 1], ["tarde", 1], ["cancelado", 1], ["nollego", 1]]);

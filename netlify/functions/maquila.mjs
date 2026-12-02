@@ -6,6 +6,11 @@
    una cuenta de solo lectura guardada en las variables de Netlify.
 
    GET /api/maquila/<recurso>?desde=AAAA-MM-DD&hasta=AAAA-MM-DD
+   GET /api/maquila/lote?p=<recurso>~<desde>~<hasta>&p=…   varios de una vez
+
+   El lote existe por Maquila: cuenta cada inicio de sesión (8 en 15 min por
+   cuenta). Si cada recurso fuera una petición, Netlify abriría varias copias
+   de esta función y cada una iniciaría su propia sesión.
 
    Variables (Netlify → Site configuration → Environment variables):
      MQ_API_URL                 (opcional) otra dirección de Maquila, sin /api
@@ -18,7 +23,8 @@ import { SUPABASE_URL, SUPABASE_CLAVE } from "../../public/js/config.js";
 const MQ_DIRECCION = "https://proyecto-mq.netlify.app"; // pública; reenvía /api al backend en Render
 const DIAS_MAXIMO = 93;
 const COPIA_MS = 30_000;
-const ESPERA_TRAS_FALLO_MS = 120_000; // Maquila bloquea tras 8 intentos en 15 min: no insistir
+const ESPERA_TRAS_FALLO_MS = 300_000; // Maquila bloquea tras 8 intentos en 15 min: no insistir
+const LOTE_MAXIMO = 20;
 
 const RECURSOS = {
   cumplimiento: {
@@ -84,7 +90,7 @@ const RECURSOS = {
       const [resumen, lista, turnos] = await Promise.all([
         pedir("/remisiones/resumen", r),
         pedir("/remisiones", { ...r, pagina: "1", porPagina: "100" }),
-        pedir("/catalogos/turnos", {}),
+        pedir("/catalogos/turnos", {}).catch(() => []), // solo da el nombre del turno
       ]);
       const nombreTurno = Object.fromEntries((turnos ?? []).map((t) => [t.id, t.nombre]));
       return {
@@ -159,7 +165,7 @@ async function iniciar({ llave, documento, clave }) {
   try {
     r = await fetch(`${base()}/auth/login`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ documento, contrasena: clave }), signal: AbortSignal.timeout(9000),
+      body: JSON.stringify({ documento, contrasena: clave }), signal: AbortSignal.timeout(20_000),
     });
   } catch (e) {
     if (e instanceof Falla) throw e;
@@ -168,7 +174,8 @@ async function iniciar({ llave, documento, clave }) {
   const cuerpo = r.ok ? await r.json().catch(() => null) : null;
   const token = cuerpo?.token;
   if (!token) {
-    const falla = new Falla(502, "MQ_ACCESO", `Maquila no aceptó la cuenta del kiosko (${r.status}).`);
+    const falla = new Falla(502, "MQ_ACCESO", r.status === 429 ? "Maquila recibió demasiados inicios de sesión. El kiosko vuelve a intentar en unos minutos."
+      : r.status >= 500 ? `El servidor de Maquila respondió con error (${r.status}).` : `Maquila no aceptó la cuenta del kiosko (${r.status}).`);
     ultimoFallo.set(llave, { en: Date.now(), falla });
     throw falla;
   }
@@ -214,8 +221,7 @@ function cliente(cuenta) {
 /* ---------- fechas ---------- */
 const fechaValida = (t) => /^\d{4}-\d{2}-\d{2}$/.test(t ?? "") && !Number.isNaN(Date.parse(t)) && new Date(t).toISOString().slice(0, 10) === t;
 
-function rango(url) {
-  const desde = url.searchParams.get("desde"), hasta = url.searchParams.get("hasta");
+function rango(desde, hasta) {
   if (!fechaValida(desde) || !fechaValida(hasta)) throw new Falla(400, "FECHA", "Las fechas no son válidas.");
   const dias = (Date.parse(hasta) - Date.parse(desde)) / 86_400_000 + 1;
   if (dias < 1 || dias > DIAS_MAXIMO) throw new Falla(400, "FECHA", `El periodo debe tener entre 1 y ${DIAS_MAXIMO} días.`);
@@ -225,34 +231,47 @@ function rango(url) {
 /* ---------- entrada ---------- */
 const copias = new Map();
 
+const deFalla = (e) => {
+  if (e instanceof Falla) return { estado: e.estado, cuerpo: { codigo: e.codigo, mensaje: e.message } };
+  console.error("maquila:", e?.message);
+  return { estado: 500, cuerpo: { codigo: "ERROR", mensaje: "No fue posible leer la información de Maquila." } };
+};
+
+/* El permiso se revisa SIEMPRE, también cuando el dato sale de la copia. */
+async function leer(nombre, desde, hasta, perfil) {
+  const recurso = Object.hasOwn(RECURSOS, nombre) ? RECURSOS[nombre] : null;
+  if (!recurso) throw new Falla(404, "NO_EXISTE", "Información desconocida.");
+  if (!perfil.secciones?.includes(recurso.seccion)) throw new Falla(403, "SIN_VISION", "Su usuario no tiene visión de esta información.");
+
+  const r = rango(desde, hasta);
+  const llave = `${nombre}|${r.desde}|${r.hasta}`;
+  const copia = copias.get(llave);
+  if (copia && Date.now() - copia.en < COPIA_MS) return copia.datos;
+
+  const datos = recurso.leer(cliente(recurso.cuenta), r);
+  if (copias.size > 200) copias.clear();
+  copias.set(llave, { en: Date.now(), datos });
+  datos.catch(() => copias.delete(llave));
+  return datos;
+}
+
 export default async function maquila(peticion) {
   try {
     if (peticion.method !== "GET") throw new Falla(405, "METODO", "Solo lectura.");
     const url = new URL(peticion.url);
     const nombre = url.pathname.split("/").filter(Boolean).pop();
-    const recurso = Object.hasOwn(RECURSOS, nombre) ? RECURSOS[nombre] : null;
-    if (!recurso) throw new Falla(404, "NO_EXISTE", "Información desconocida.");
+    if (nombre !== "lote" && !Object.hasOwn(RECURSOS, nombre)) throw new Falla(404, "NO_EXISTE", "Información desconocida.");
     const autorizacion = peticion.headers.get("authorization") ?? "";
     if (!/^Bearer \S+$/.test(autorizacion)) throw new Falla(401, "SESION", "Inicie sesión.");
-
-    // El permiso se revisa SIEMPRE, también cuando el dato sale de la copia.
     const perfil = await perfilDe(autorizacion);
-    if (!perfil.secciones?.includes(recurso.seccion)) throw new Falla(403, "SIN_VISION", "Su usuario no tiene visión de esta información.");
+    if (nombre !== "lote") return json(await leer(nombre, url.searchParams.get("desde"), url.searchParams.get("hasta"), perfil));
 
-    const r = rango(url);
-    const llave = `${nombre}|${r.desde}|${r.hasta}`;
-    const copia = copias.get(llave);
-    if (copia && Date.now() - copia.en < COPIA_MS) return json(await copia.datos);
-
-    const datos = recurso.leer(cliente(recurso.cuenta), r);
-    if (copias.size > 200) copias.clear();
-    copias.set(llave, { en: Date.now(), datos });
-    datos.catch(() => copias.delete(llave));
-    return json(await datos);
+    const partes = url.searchParams.getAll("p").map((p) => p.split("~"));
+    if (!partes.length || partes.length > LOTE_MAXIMO) throw new Falla(400, "LOTE", `Pida entre 1 y ${LOTE_MAXIMO} informaciones.`);
+    return json(await Promise.all(partes.map(([n, desde, hasta]) => leer(n, desde, hasta, perfil).then((cuerpo) => ({ estado: 200, cuerpo }), deFalla))));
   } catch (e) {
-    if (e instanceof Falla) return json({ codigo: e.codigo, mensaje: e.message }, e.estado);
-    console.error("maquila:", e?.message);
-    return json({ codigo: "ERROR", mensaje: "No fue posible leer la información de Maquila." }, 500);
+    const { estado, cuerpo } = deFalla(e);
+    return json(cuerpo, estado);
   }
 }
 

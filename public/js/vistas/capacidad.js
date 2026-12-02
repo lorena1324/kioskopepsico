@@ -1,10 +1,10 @@
 /* CAPACIDAD: la misma hoja para Maquila y 3PD (indicadores, ocupación, comparativo por mes e inconvenientes). */
-import { dec, dur, e, falla, fecha, fechaHora, num, panel, pct, tabla, vacio } from "../ui.js";
+import { dec, dur, e, falla, fecha, fechaHora, num, panel, pct, plan, tabla, vacio } from "../ui.js";
 import { barras, columnas } from "../graficas.js";
 import { icono } from "../iconos.js";
 import { juntar } from "./maquila.js";
 import { dialogoJ3, situacionTexto } from "./vehiculos.js";
-import { diaOperativo, metaMuelle, nombreTipologia, tiempos } from "../calculo.js";
+import { diaOperativo, metaMuelle, nombreTipologia, sumarDias, tiempos } from "../calculo.js";
 import { capacidad3pd, capacidadMaquila, meses3pd, mesesMaquila, tramosDeMeses } from "../capacidad.js";
 
 const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -46,7 +46,7 @@ function guardado(llave, leer) {
 const maquila = {
   cargar: (api, r, { perfil }) => juntar({
     cap: api.maquila("capacidad", r), c: api.maquila("cumplimiento", r),
-    meses: guardado(`mq${r.hasta}`, () => Promise.all(tramosDeMeses(r.hasta).map((t) => api.maquila("cumplimiento", t))).then((l) => mesesMaquila(l.flatMap((x) => x.porDia), r.hasta))),
+    meses: guardado(`mq${r.hasta}`, () => Promise.all(tramosDeMeses(r.hasta, 6, 1).map((t) => api.maquila("cumplimiento", t))).then((l) => mesesMaquila(l.flatMap((x) => x.porDia), r.hasta))),
     ...(perfil.secciones.includes("mq.averias") ? { a: api.maquila("averias", r) } : {}),
     ...(perfil.secciones.includes("mq.remisiones") ? { rem: api.maquila("remisiones", r) } : {}),
     ...(perfil.secciones.includes("mq.inventario") ? { i: api.maquila("inventario", r) } : {}),
@@ -70,20 +70,20 @@ const maquila = {
       ${errores.map((t) => falla({ message: t })).join("")}
       <div class="kpis">
         ${k ? kpi("reloj", "Ocupación de líneas", ent(k.ocupacion), `${num(d.cap.lineasActivas)} líneas activas`, "lineas") : ""}
-        ${k ? kpi("caja", "Capacidad máxima", num(k.maximo), "cajas", "lineas") : ""}
-        ${c ? kpi("remision", "Programado", num(c.mfr.programadoCajas), "cajas") : ""}
+        ${k ? kpi("caja", "Capacidad máxima", plan(k.maximo), k.maximo ? "cajas" : "", "lineas") : ""}
+        ${c ? kpi("remision", "Programado", plan(c.mfr.programadoCajas), c.mfr.programadoCajas ? "cajas" : "") : ""}
         ${c ? kpi("fabrica", "Realizado", num(c.mfr.fabricadoCajas), "cajas") : ""}
         ${c ? kpi("check", "Cumplimiento", ent(c.mfr.cumplimiento), `meta ${pct(c.meta)}`, "", "verde") : ""}
       </div>
       <div class="rejilla">
         ${k ? panel("Horas requeridas y disponibles", k.dias.some((x) => x.hay) ? columnas(k.dias.map((x) => ({ x: fecha(x.dia), v: x.requeridas, ref: x.disponibles, tip: `${fecha(x.dia)}: ${dec(x.requeridas)} h programadas de ${dec(x.disponibles)} h. Ocupación ${ent(x.ocupacion)}` })), { formato: (v) => `${dec(v)} h`, compacta: true, nombreV: "Horas de línea programadas", nombreRef: "Horas disponibles", aria: "Horas requeridas y disponibles por día" }) : vacio("No hay programación cargada en esos días."), { nota: "Horas de los turnos por cada línea activa." }) : ""}
         ${k ? panel("Ocupación por línea", k.lineas.length ? barras(k.lineas.map((l) => ({ nombre: l.nombre, v: l.ocupacion, nota: `${dec(l.horas)} h`, tip: `${l.nombre}: ${num(l.programado)} cajas programadas, máximo ${num(l.maximo)}` })).sort((a, b) => b.v - a.v), { formato: ent }) : vacio("Sin líneas programadas.")) : ""}
-        ${!d.meses.error ? panel("Programado y realizado por mes", columnas(d.meses.map((m) => ({ x: mesCorto(m.mes), v: m.realizado, ref: m.programado, tip: `${mes(m.mes)}: ${num(m.realizado)} cajas realizadas de ${num(m.programado)}. ${ent(m.cumplimiento)}` })), { compacta: true, nombreV: "Realizado", nombreRef: "Programado", aria: "Programado y realizado por mes" })) : ""}
+        ${!d.meses.error ? panel("Programado y realizado por mes", !d.meses.some((m) => m.programado || m.realizado) ? vacio("No hay producción en estos seis meses.") : columnas(d.meses.map((m) => ({ x: mesCorto(m.mes), v: m.realizado, ref: m.programado, tip: `${mes(m.mes)}: ${num(m.realizado)} cajas realizadas de ${num(m.programado)}. ${ent(m.cumplimiento)}` })), { compacta: true, nombreV: "Realizado", nombreRef: "Programado", aria: "Programado y realizado por mes" })) : ""}
         ${panel("Inconvenientes", probl.length ? `<div class="lista">${probl.join("")}</div>` : vacio(errores.length ? "No hay información para mostrar." : "No se registraron inconvenientes en el periodo."), { nota: cuando(rango) })}
         ${k ? panel("Por turno", tabla([{ t: "Turno", v: (t) => `<b>${e(t.nombre)}</b>` }, { t: "Capacidad", c: "n", v: (t) => num(t.maximo) }, { t: "Programado", c: "n", v: (t) => num(t.programado) }, { t: "Realizado", c: "n", v: (t) => num(t.realizado) }, { t: "Cumplimiento", c: "n", v: (t) => ent(t.cumplimiento) }], k.turnos, "Sin turnos programados."), { nota: "Cajas. El realizado es lo aprobado por el OPA." }) : ""}
         ${c ? panel("Por tipo de armado", tabla([{ t: "Armado", v: (t) => `<b>${e(t.nombre)}</b>` }, { t: "Programado", c: "n", v: (t) => num(t.programadoCajas) }, { t: "Realizado", c: "n", v: (t) => num(t.fabricadoCajas) }, { t: "Cumplimiento", c: "n", v: (t) => ent(t.cumplimiento) }], c.porArmado, "Sin armados en el periodo.")) : ""}
         ${!d.meses.error ? panel("Comparativo por mes", comparativo(d.meses, [
-          { nombre: "Programado (cajas)", v: (m) => num(m.programado) }, { nombre: "Realizado (cajas)", v: (m) => `<b>${num(m.realizado)}</b>` }, { nombre: "Cumplimiento", v: (m) => ent(m.cumplimiento) },
+          { nombre: "Programado (cajas)", v: (m) => plan(m.programado) }, { nombre: "Realizado (cajas)", v: (m) => `<b>${num(m.realizado)}</b>` }, { nombre: "Cumplimiento", v: (m) => ent(m.cumplimiento) },
           { nombre: "Cajas por día", v: (m) => num(m.porDia) }, { nombre: "Variación por día contra el mes anterior", v: (m) => variacion(m.variacion) }]), { clase: "ancho", nota: "Cajas por día y variación cuentan solo días cerrados con programación." }) : ""}
       </div></div>`;
   },
@@ -96,9 +96,18 @@ const maquila = {
 };
 
 /* ---------- 3PD ---------- */
+/* Los que entraron en los dos días de antes: pudieron amanecer en un muelle dentro del periodo. */
+async function vispera(api, r, perfil) {
+  const antes = { desde: sumarDias(r.desde, -2), hasta: sumarDias(r.desde, -1) };
+  const l = await Promise.all(["3pd", ...(perfil.secciones.includes("mq.vehiculos") ? ["mq"] : [])].map((s) => api.vehiculos(s, antes)));
+  return l.flatMap((x) => x.vehiculos);
+}
+const deMas = (d) => ({ extra: d.vm && !d.vm.error ? d.vm.vehiculos : [], previos: Array.isArray(d.previos) ? d.previos : [] });
+
 const tpd = {
   cargar: (api, r, { perfil }) => juntar({
     v: api.vehiculos("3pd", r),
+    previos: vispera(api, r, perfil),
     ...(perfil.secciones.includes("mq.vehiculos") ? { vm: api.vehiculos("mq", r) } : {}),
     meses: guardado(`3pd${r.hasta}`, () => Promise.all(tramosDeMeses(r.hasta).map((t) => api.vehiculos("3pd", t))).then((l) => {
       const unicos = new Map(l.flatMap((x) => x.vehiculos).map((x) => [x.id, x])); // los activos vienen en todos los tramos
@@ -108,7 +117,7 @@ const tpd = {
 
   pintar(d, { rango }) {
     if (d.v.error) return falla(d.v.error);
-    const conMq = d.vm && !d.vm.error, k = capacidad3pd(d.v, conMq ? d.vm.vehiculos : []), dias = k.porDia.length, hoyDentro = rango.hasta === diaOperativo();
+    const conMq = d.vm && !d.vm.error, k = capacidad3pd(d.v, deMas(d).extra, deMas(d).previos), dias = k.porDia.length, hoyDentro = rango.hasta === diaOperativo();
     return `<div class="hoja">${cabecera("Capacidad y despachos", "3PD, bodega J3", cuando(rango))}
       <div class="kpis">
         ${kpi("bodega", "Ocupación J3 ahora", ent(k.j3.pct), `${num(k.j3.ocupados)} de ${num(k.j3.total)} muelles`, "j3")}
@@ -121,7 +130,7 @@ const tpd = {
       <div class="rejilla">
         ${panel("Despachados por día", dias > 1 ? columnas(k.porDia.map((x) => ({ x: fecha(x.dia), v: x.despachados, ref: k.capacidad || x.entradas, tip: `${fecha(x.dia)}: ${x.despachados} despachados de ${x.entradas} que entraron${k.capacidad ? `. Capacidad ${k.capacidad}` : ""}` })), { compacta: true, nombreV: "Despachados", nombreRef: k.capacidad ? "Capacidad diaria" : "Entraron", aria: "Vehículos despachados por día" }) : tabla([{ t: "Día", v: (x) => e(fecha(x.dia)) }, { t: "Entraron", c: "n", v: (x) => num(x.entradas) }, { t: "Despachados", c: "n", v: (x) => num(x.despachados) }, { t: "Adentro", c: "n", v: (x) => num(x.entradas - x.despachados) }], k.porDia, ""), { nota: hoyDentro ? "El día en curso va a medias." : "" })}
         ${panel("Ocupación por muelle", barras(k.muelles.lista.map((m) => ({ nombre: `Muelle ${m.n}`, v: m.ocupacion, nota: dur(m.minutos), tip: `Muelle ${m.n}: ocupado ${dur(m.minutos)}` })), { formato: ent }), { nota: `Tiempo ocupado sobre el transcurrido. ${conMq ? "Incluye Maquila." : "No incluye los vehículos de Maquila."}` })}
-        ${!d.meses.error ? panel("Entradas y despachados por mes", columnas(d.meses.map((m) => ({ x: mesCorto(m.mes), v: m.despachados, ref: m.entradas, tip: `${mes(m.mes)}: ${num(m.despachados)} despachados de ${num(m.entradas)}` })), { compacta: true, nombreV: "Despachados", nombreRef: "Entraron", aria: "Entradas y despachados por mes" })) : panel("Entradas y despachados por mes", falla(d.meses.error))}
+        ${!d.meses.error ? panel("Entradas y despachados por mes", !d.meses.some((m) => m.entradas) ? vacio("No hay vehículos en estos seis meses.") : columnas(d.meses.map((m) => ({ x: mesCorto(m.mes), v: m.despachados, ref: m.entradas, tip: `${mes(m.mes)}: ${num(m.despachados)} despachados de ${num(m.entradas)}` })), { compacta: true, nombreV: "Despachados", nombreRef: "Entraron", aria: "Entradas y despachados por mes" })) : panel("Entradas y despachados por mes", falla(d.meses.error))}
         ${panel("Inconvenientes", k.inconvenientes.length ? `<div class="lista">${k.inconvenientes.map((x) => problema(x.nombre, num(x.lista.length), "Ver los vehículos", `inc:${x.clave}`)).join("")}</div>` : vacio("No se registraron inconvenientes en el periodo."), { nota: cuando(rango) })}
         ${panel("Por tipo de operación", tabla([{ t: "Operación", v: (t) => `<b>${t.tipo === "Ambos" ? "Cargue y descargue" : t.tipo}</b>` }, { t: "Entraron", c: "n", v: (t) => num(t.entradas) }, { t: "Despachados", c: "n", v: (t) => num(t.despachados) }, { t: "Promedio en muelle", c: "n", v: (t) => dur(t.promedio) }], k.tipos, ""), { clase: "doble" })}
         ${!d.meses.error ? panel("Comparativo por mes", comparativo(d.meses, [
@@ -132,7 +141,7 @@ const tpd = {
 
   dialogo(clave, d) {
     if (d.v.error) return null;
-    const k = capacidad3pd(d.v, d.vm && !d.vm.error ? d.vm.vehiculos : []), conf = d.v.config;
+    const k = capacidad3pd(d.v, deMas(d).extra, deMas(d).previos), conf = d.v.config;
     const lista = (l, vacia, motivo) => tabla([{ t: "Placa", v: (v) => `<b>${e(v.placa)}</b>` }, { t: "Tipo", v: (v) => `${e(v.tipo)}<small>${e(nombreTipologia(v, conf))}</small>` }, { t: "Cita", v: (v) => e(v.programado ? fechaHora(v.horaProgramacion) : "Sin cita") }, { t: "Entrada", v: (v) => e(v.cancelado && !v.llegoCancelado ? "No llegó" : fechaHora(v.horaEntrada)) },
       { t: "Patio", c: "n", v: (v) => dur(tiempos(v).patio) }, { t: "Muelle", c: "n", v: (v) => { const m = metaMuelle(v, conf); return `${dur(tiempos(v).muelle)}${m ? `<small>meta ${dur(m)}</small>` : ""}`; } }, motivo ? { t: "Motivo", v: (v) => e(v.motivoCancelacion === undefined ? "No disponible" : v.motivoCancelacion || "Sin registrar") } : { t: "Estado", v: situacionTexto }], l, vacia);
     if (clave === "despachados") return { titulo: "Vehículos despachados", nota: `${num(k.despachados)} de ${num(k.entradas)} que entraron.`, cuerpo: lista(k.lista.filter((v) => v.horaSalida), "Todavía no se ha despachado ninguno.") };

@@ -88,9 +88,9 @@ function cabeza(grupo, ic, nombre, sub, secciones, perfil, x) {
 function tarjetaMaquila(d, x, perfil) {
   const r = [], antes = hay(d.cAntes) ? d.cAntes : null;
   const errores = [...new Set([d.c, d.a, d.r, d.i].filter((y) => y?.error).map((y) => y.error.message))];
-  if (hay(d.c)) r.push(renglon("mq.cumplimiento", "caja", "Producción", num(d.c.mfr.fabricadoCajas), tendencia(antes && cambio(d.c.mfr.fabricadoCajas, antes.mfr.fabricadoCajas)), `de ${num(d.c.mfr.programadoCajas)} cajas${d.c.kilos ? `, ${num(d.c.kilos)} kg` : ""}`));
+  if (hay(d.c)) r.push(renglon("mq.cumplimiento", "caja", "Producción", d.c.mfr.programadoCajas || d.c.mfr.fabricadoCajas ? num(d.c.mfr.fabricadoCajas) : "Sin plan", tendencia(antes && cambio(d.c.mfr.fabricadoCajas, antes.mfr.fabricadoCajas)), `${d.c.mfr.programadoCajas ? `de ${num(d.c.mfr.programadoCajas)} cajas` : d.c.mfr.fabricadoCajas ? "cajas, sin programación cargada" : "no hay cajas cargadas en el periodo"}${d.c.kilos ? `, ${num(d.c.kilos)} kg` : ""}`));
   if (hay(d.a)) r.push(renglon("mq.averias", "alerta", "Averías", pct(d.a.total.porcentaje), tendencia(hay(d.aAntes) ? cambio(d.a.total.porcentaje, d.aAntes.total.porcentaje) : null, { mejor: "bajar" }), `máximo ${pct(d.a.maximoPorcentaje)}`));
-  if (hay(d.r)) r.push(renglon("mq.remisiones", "remision", "Remisiones", num(d.r.total), tendencia(hay(d.rAntes) ? cambio(d.r.total, d.rAntes.total) : null, { neutro: true }), `${num((d.r.porEstado.APROBADA || 0) + (d.r.porEstado.VALIDADA || 0))} aprobadas`));
+  if (hay(d.r)) r.push(renglon("mq.remisiones", "remision", "Remisiones", d.r.total ? num(d.r.total) : "Ninguna", tendencia(hay(d.rAntes) ? cambio(d.r.total, d.rAntes.total) : null, { neutro: true }), `${num((d.r.porEstado.APROBADA || 0) + (d.r.porEstado.VALIDADA || 0))} aprobadas`));
   if (hay(d.i)) {
     const t = d.i.existencias.length, ok = t - d.i.existencias.filter((m) => m.agotado).length;
     r.push(renglon("mq.inventario", "caja", "Inventario", t ? pct(Math.round((ok / t) * 100)) : "Sin dato", "", "materiales con existencia"));

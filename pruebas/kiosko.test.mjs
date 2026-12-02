@@ -123,3 +123,35 @@ test("puente: sin permiso en Maquila lo explica; clave mala no se reintenta ense
   await ir("remisiones");
   assert.equal(llamadas.filter((u) => u.endsWith("/auth/login")).length, 1);
 });
+
+test("puente: un lote inicia sesión una sola vez y un error no tumba lo demás", async () => {
+  Object.assign(process.env, { MQ_DOCUMENTO: "9", MQ_CLAVE: "nueva" });
+  estadoLogin = 200; perfil = todo; caducado = true; llamadas.length = 0;
+  const p = ["averias~2026-10-01~2026-10-01", "averias~2026-10-02~2026-10-02", "cumplimiento~2026-10-01~2026-10-01", "remisiones~2026-10-01~2026-10-01", "averias~2026-10-09~2026-10-01"];
+  const d = await (await ir("lote", { q: new URLSearchParams(p.map((x) => ["p", x])).toString() })).json();
+  assert.deepEqual(d.map((x) => x.estado), [200, 200, 502, 403, 400]);
+  assert.ok(llamadas.filter((u) => u.endsWith("/auth/login")).length <= 1);
+  assert.ok(!("secreto" in d[0].cuerpo));
+  assert.equal((await ir("lote", { q: "" })).status, 400);
+  assert.equal((await ir("lote", { q: "p=averias~2026-10-01~2026-10-01", token: "malo" })).status, 401);
+});
+
+test("cliente: lo pedido a la vez viaja junto y lo largo va después", async () => {
+  const guardado = globalThis.fetch, urls = [];
+  globalThis.sessionStorage = globalThis.localStorage = { getItem: () => JSON.stringify({ token: "t", vence: Date.now() + 9e6 }), setItem() {}, removeItem() {} };
+  const { api } = await import("../public/js/api.js");
+  globalThis.fetch = async (u) => { urls.push(String(u)); const ps = new URL(String(u), "http://x").searchParams.getAll("p"); return new Response(JSON.stringify(ps.map((p) => (p.startsWith("hora") ? { estado: 502, cuerpo: { codigo: "MQ_ERROR", mensaje: "no" } } : { estado: 200, cuerpo: { p } })))); };
+  const dia = { desde: "2026-12-01", hasta: "2026-12-01" }, r = await Promise.allSettled([api.maquila("averias", dia), api.maquila("hora", dia), api.maquila("averias", dia), api.maquila("cumplimiento", { desde: "2026-09-03", hasta: "2026-12-01" })]);
+  globalThis.fetch = guardado;
+  assert.deepEqual(r.map((x) => x.status), ["fulfilled", "rejected", "fulfilled", "fulfilled"]);
+  assert.equal(r[1].reason.codigo, "MQ_ERROR");
+  assert.equal(urls.length, 2);
+});
+
+test("listado: un periodo cerrado no muestra a los que entraron después", async () => {
+  const { vistasVehiculos } = await import("../public/js/vistas/vehiculos.js");
+  const d = { corte: 6, desde: "2026-11-01", hasta: "2026-11-01", config: {}, vehiculos: [{ id: 1, placa: "DEL01", canal: "3PD", horaEntrada: "2026-11-01T08:00", horaSalida: "2026-11-01T09:00" }, { id: 2, placa: "HOY01", canal: "3PD", horaEntrada: "2026-11-30T08:00", horaSalida: null }] };
+  const filas = (filtros) => vistasVehiculos["3pd.vehiculos"].descarga({ d }, { filtros }).filas.map((v) => v.placa);
+  assert.deepEqual(filas({}), ["DEL01"]);
+  assert.deepEqual(filas({ estado: "dentro" }), ["HOY01"]);
+});

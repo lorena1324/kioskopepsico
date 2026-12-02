@@ -2,7 +2,7 @@ import { e, num, pct, dur, fechaHora, estado, cifra, cifraFiltro, cifras, panel,
 import { columnas, barras, reparto } from "../graficas.js";
 import { juntar } from "./maquila.js";
 import { ocupacionJ3 } from "../capacidad.js";
-import { aFecha, cumpleMeta, delPeriodo, desfaseCita, enMuelle, enPatio, metaMuelle, muelles, noLlego, nombreTipologia, operativos, promedio, promedioLugar, resumenCitas, situacion, tiempos, tramoCita, TRAMOS } from "../calculo.js";
+import { aFecha, cumpleMeta, delPeriodo, desfaseCita, diaOperativo, enMuelle, enPatio, metaMuelle, muelles, noLlego, nombreTipologia, operativos, promedio, promedioLugar, resumenCitas, situacion, tiempos, tramoCita, TRAMOS } from "../calculo.js";
 
 const TEXTO_NIVEL = { normal: "Sin meta", bueno: "En tiempo", medio: "Pasó la meta", malo: "Dobló la meta" };
 const solo3pd = (l) => l.filter((v) => v.canal === "3PD");
@@ -80,9 +80,10 @@ function columnasDe(d) {
   ];
 }
 
+/* La lectura trae siempre los que están adentro ahora: en un periodo ya cerrado solo salen si se piden. */
 function filtrar(d, f, canalInicial) {
-  const canal = f.canal ?? canalInicial;
-  return d.vehiculos.filter((v) => (!canal || v.canal === canal) && (!f.texto || String(v.placa || "").toLowerCase().includes(f.texto.toLowerCase())) &&
+  const canal = f.canal ?? canalInicial, suyos = new Set(delPeriodo(d)), vigente = d.hasta >= diaOperativo(Date.now(), d.corte);
+  return d.vehiculos.filter((v) => (suyos.has(v) || (!v.horaSalida && (vigente || f.estado === "dentro"))) && (!canal || v.canal === canal) && (!f.texto || String(v.placa || "").toLowerCase().includes(f.texto.toLowerCase())) &&
     (!f.estado || (f.estado === "dentro" ? !v.horaSalida : f.estado === "salio" ? v.horaSalida && !v.cancelado : v.cancelado)));
 }
 

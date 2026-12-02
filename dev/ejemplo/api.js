@@ -77,15 +77,19 @@ let LISTA = [
   { id: "3", correo: "nuevo@ejemplo.test", nombre: "", rol: null, secciones: null, activo: null, asignado: false, rolRecepcion: "operario" },
 ];
 
+/* ?ejemplo=vacio: un día sin nada, para ver que no salgan ceros engañosos. */
+const VACIO = new URLSearchParams(location.search).get("ejemplo")?.startsWith("vacio");
+const sinNada = { cumplimiento: { meta: 95, kilos: null, mfr: { programadoCajas: 0, fabricadoCajas: 0, faltanteCajas: 0, cumplimiento: null, semaforo: null, extraoficialesCajas: 0 }, porDia: [], porTurno: [], porArmado: [], motivos: [] }, capacidad: { lineasActivas: 6, dias: [] }, hora: { filas: [], cierre: null, totalMeta: 0, totalReal: 0, productos: [] }, averias: { maximoPorcentaje: 1, total: { averiada: 0, registros: 0, porcentaje: null, excede: false, porClase: {} }, porDia: [], porCausal: [], topMateriales: [], conclusion: [] }, remisiones: { porEstado: {}, total: 0, items: [] }, inventario: { avisos: [], existencias: [], alertas: [], alertasError: null } };
+
 export const api = {
   haySesion: () => false,
   async entrar(correo) { rol = correo.split("@")[0]; if (!ROLES[rol]) throw falla("SIN_ACCESO", "Su usuario todavía no tiene visión en el kiosko. Pida acceso al administrador."); return this.perfil(); },
   perfil: async () => ({ nombre: `Ejemplo ${ROLES[rol].nombre}`, rol, secciones: ROLES[rol].secciones }),
   salir: async () => { rol = null; },
   async vehiculos(s, r) {
-    return { corte: 6, ...r, config: { muelles: 8, primerMuelle: 1, limitePatio: 120, capacidadDiaria: 12, tipologias: TIPOS.map(([id, nombre]) => ({ id, nombre, tiempos: { Cargue: { meta: META[id], metaPaletizado: 45 }, Descargue: { meta: META[id] } } })) }, muellesOtroCanal: s === "mq" ? ["1", "2", "4", "6"] : ["5"], vehiculos: [...(s === "mq" ? VM : V3), ...historia(s === "mq" ? "MQ" : "3PD", r)] };
+    return { corte: 6, ...r, config: { muelles: 8, primerMuelle: 1, limitePatio: 120, capacidadDiaria: 12, tipologias: TIPOS.map(([id, nombre]) => ({ id, nombre, tiempos: { Cargue: { meta: META[id], metaPaletizado: 45 }, Descargue: { meta: META[id] } } })) }, muellesOtroCanal: s === "mq" ? ["1", "2", "4", "6"] : ["5"], vehiculos: VACIO ? [] : [...(s === "mq" ? VM : V3), ...historia(s === "mq" ? "MQ" : "3PD", r)] };
   },
-  async maquila(recurso, r) { if (new URLSearchParams(location.search).get("ejemplo") === "sinmq") throw falla("MQ_SIN_CONFIGURAR", "Maquila todavía no está conectada al kiosko."); return MAQUILA[recurso](r); },
+  async maquila(recurso, r) { if (new URLSearchParams(location.search).get("ejemplo") === "sinmq") throw falla("MQ_SIN_CONFIGURAR", "Maquila todavía no está conectada al kiosko."); return VACIO ? sinNada[recurso] : MAQUILA[recurso](r); },
   usuarios: async () => structuredClone(LISTA),
   guardarUsuario: async (u) => { LISTA = LISTA.map((x) => (x.id === u.id ? { ...x, ...u, asignado: true } : x)); },
 };

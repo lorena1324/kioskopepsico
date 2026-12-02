@@ -64,8 +64,15 @@ $("salir").addEventListener("click", async () => { await api.salir(); mostrarLog
 /* ---------- periodo ---------- */
 let rangoPropio = null;
 function rango() {
-  const hoy = diaOperativo(), p = $("preset").value;
+  return rangoDe($("preset").value);
+}
+/* Un día que no ha llegado saldría todo en cero: no se puede elegir. */
+const limitar = () => { $("desde").max = $("hasta").max = diaOperativo(); };
+function rangoDe(p) {
+  const hoy = diaOperativo();
   if (p === "ayer") return { desde: sumarDias(hoy, -1), hasta: sumarDias(hoy, -1) };
+  if (p === "30") return { desde: sumarDias(hoy, -29), hasta: hoy };
+  if (p === "anterior") { const fin = sumarDias(hoy.slice(0, 8) + "01", -1); return { desde: fin.slice(0, 8) + "01", hasta: fin }; }
   if (p === "7") return { desde: sumarDias(hoy, -6), hasta: hoy };
   if (p === "mes") return { desde: hoy.slice(0, 8) + "01", hasta: hoy };
   if (p === "rango" && rangoPropio) return rangoPropio;
@@ -75,6 +82,7 @@ const rangoDeVista = () => (VISTAS[vista].sinPeriodo ? { desde: diaOperativo(), 
 
 $("preset").addEventListener("change", () => {
   const propio = $("preset").value === "rango";
+  limitar();
   $("rango").hidden = !propio;
   if (propio) { rangoPropio ??= { desde: diaOperativo(), hasta: diaOperativo() }; $("desde").value = rangoPropio.desde; $("hasta").value = rangoPropio.hasta; }
   cargar(true);
@@ -82,7 +90,8 @@ $("preset").addEventListener("change", () => {
 $("rango").addEventListener("change", () => {
   const desde = $("desde").value, hasta = $("hasta").value;
   const dias = (Date.parse(hasta) - Date.parse(desde)) / 86_400_000 + 1;
-  if (!(dias >= 1 && dias <= DIAS_MAXIMO)) { $("actualizado").textContent = `Elija entre 1 y ${DIAS_MAXIMO} días, con la fecha inicial primero.`; return; }
+  const malo = !(dias >= 1 && dias <= DIAS_MAXIMO) ? `Elija entre 1 y ${DIAS_MAXIMO} días, con la fecha inicial primero.` : hasta > diaOperativo() ? "Ese día todavía no llega." : "";
+  if (malo) { $("actualizado").textContent = malo; $("actualizado").className = "viejo"; return; }
   rangoPropio = { desde, hasta };
   cargar(true);
 });
@@ -182,6 +191,7 @@ function tocar(ev) {
     if (VISTAS[vista].recargaCon?.includes(k)) cargar(false); else pintar();
   } else if (dia) {
     rangoPropio = { desde: dia, hasta: dia };
+    limitar();
     $("preset").value = "rango"; $("rango").hidden = false; $("desde").value = dia; $("hasta").value = dia;
     cargar(true);
   }

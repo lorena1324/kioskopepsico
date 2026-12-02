@@ -7,6 +7,8 @@ const fmt1 = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 1 });
 const hay = (n) => n !== null && n !== undefined && !Number.isNaN(Number(n));
 export const num = (n) => (hay(n) ? fmt.format(n) : "Sin dato");
 export const dec = (n) => (hay(n) ? fmt1.format(n) : "Sin dato");
+/* Cero cajas programadas no es una cifra: nadie ha cargado el plan. */
+export const plan = (n) => (n ? num(n) : "Sin plan");
 export const pct = (n) => (hay(n) ? `${fmt1.format(n)} %` : "Sin dato");
 
 export function dur(min) {

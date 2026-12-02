@@ -13,11 +13,11 @@ export function inicioDeMes(dia, atras = 0) {
 }
 
 /* Seis meses en tramos que aceptan las dos fuentes (máximo 93 días cada uno). */
-export function tramosDeMeses(hasta, meses = MESES_ATRAS) {
+export function tramosDeMeses(hasta, meses = MESES_ATRAS, paso = 3) {
   const l = [];
-  for (let k = meses - 1; k >= 0; k -= 3) {
-    const fin = sumarDias(inicioDeMes(hasta, k - 3), -1);
-    l.push({ desde: inicioDeMes(hasta, k), hasta: k - 3 < 0 || fin > hasta ? hasta : fin });
+  for (let k = meses - 1; k >= 0; k -= paso) {
+    const fin = sumarDias(inicioDeMes(hasta, k - paso), -1);
+    l.push({ desde: inicioDeMes(hasta, k), hasta: k - paso < 0 || fin > hasta ? hasta : fin });
   }
   return l;
 }
@@ -119,7 +119,7 @@ export function picoSimultaneo(lista) {
   return pico;
 }
 
-export function capacidad3pd(datos, extra = []) {
+export function capacidad3pd(datos, extra = [], previos = []) {
   const periodo = delPeriodo({ ...datos, vehiculos: datos.vehiculos.filter((v) => v.canal === "3PD") }), lista = operativos(periodo), capacidad = Number(datos.config.capacidadDiaria) || 0;
   const porDia = [];
   for (let d = datos.desde; d <= datos.hasta; d = sumarDias(d, 1)) {
@@ -133,7 +133,7 @@ export function capacidad3pd(datos, extra = []) {
   return {
     lista, porDia, tipos, capacidad, j3: ocupacionJ3(datos), entradas: lista.length, despachados: lista.filter((v) => v.horaSalida).length,
     usoDiario: capacidad ? parte(lista.length / porDia.length, capacidad) : null,
-    muelles: ocupacionMuelles(datos, extra), pico: picoSimultaneo([...lista, ...operativos(delPeriodo({ ...datos, vehiculos: extra }))]), meta: cumpleMeta(lista, datos.config),
+    muelles: ocupacionMuelles(datos, [...extra, ...previos]), pico: picoSimultaneo([...lista, ...operativos(delPeriodo({ ...datos, vehiculos: extra }))]), meta: cumpleMeta(lista, datos.config),
     inconvenientes: inconvenientes3pd(periodo, datos),
   };
 }

@@ -69,6 +69,45 @@ async function rpc(nombre, cuerpo = {}) {
   throw new ErrorKiosko("ERROR", "Supabase no pudo responder esta consulta.");
 }
 
+/* Lo que una vista pide de Maquila a la vez viaja en una sola petición (ver netlify/functions/maquila.mjs).
+   Los periodos largos le cuestan a Maquila: van después y de a uno, para no frenar lo demás ni pasarse del tiempo. */
+const LOTE = 20, LARGO_MS = 8 * 86_400_000;
+let cola = null, largas = Promise.resolve();
+
+function encolar(recurso, desde, hasta) {
+  if (!cola) { cola = new Map(); setTimeout(vaciar, 10); }
+  const p = `${recurso}~${desde}~${hasta}`;
+  if (!cola.has(p)) {
+    const x = { larga: Date.parse(hasta) - Date.parse(desde) >= LARGO_MS };
+    x.promesa = new Promise((si, no) => { x.si = si; x.no = no; });
+    cola.set(p, x);
+  }
+  return cola.get(p).promesa;
+}
+
+async function vaciar() {
+  const todas = [...cola], cortas = todas.filter(([, x]) => !x.larga);
+  cola = null;
+  const primero = [];
+  for (let i = 0; i < cortas.length; i += LOTE) primero.push(enviar(cortas.slice(i, i + LOTE)));
+  await Promise.all(primero);
+  for (const parte of todas.filter(([, x]) => x.larga)) largas = largas.then(() => enviar([parte]));
+}
+
+async function enviar(partes) {
+  try {
+    const r = await pedir(`/api/maquila/lote?${new URLSearchParams(partes.map(([p]) => ["p", p]))}`, { headers: { Authorization: `Bearer ${await token()}` } });
+    const datos = await r.json().catch(() => null);
+    if (r.status === 401) olvidar();
+    if (!r.ok || !Array.isArray(datos)) throw new ErrorKiosko(datos?.codigo || "ERROR", datos?.mensaje || "El puente de Maquila no respondió.");
+    partes.forEach(([, x], i) => {
+      const d = datos[i];
+      if (d?.estado === 200 && d.cuerpo) x.si(d.cuerpo);
+      else x.no(new ErrorKiosko(d?.cuerpo?.codigo || "ERROR", d?.cuerpo?.mensaje || "El puente de Maquila no respondió."));
+    });
+  } catch (err) { for (const [, x] of partes) x.no(err); }
+}
+
 export const api = {
   haySesion: () => !!sesion,
 
@@ -94,13 +133,7 @@ export const api = {
 
   vehiculos: (segmento, { desde, hasta }) => rpc("kiosko_vehiculos", { segmento, desde, hasta }),
 
-  async maquila(recurso, { desde, hasta }) {
-    const r = await pedir(`/api/maquila/${recurso}?${new URLSearchParams({ desde, hasta })}`, { headers: { Authorization: `Bearer ${await token()}` } });
-    const datos = await r.json().catch(() => null);
-    if (r.ok && datos) return datos;
-    if (r.status === 401) olvidar();
-    throw new ErrorKiosko(datos?.codigo || "ERROR", datos?.mensaje || "El puente de Maquila no respondió.");
-  },
+  maquila: (recurso, { desde, hasta }) => encolar(recurso, desde, hasta),
 
   usuarios: () => rpc("kiosko_admin_lista"),
   guardarUsuario: (u) => rpc("kiosko_admin_guardar", { usuario: u.id, nuevo_nombre: u.nombre, nuevo_rol: u.rol, nuevas_secciones: u.secciones, nuevo_activo: u.activo }),

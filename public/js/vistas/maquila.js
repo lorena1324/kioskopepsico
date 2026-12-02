@@ -1,4 +1,4 @@
-import { e, num, dec, pct, fecha, estado, semaforo, textoSemaforo, cifra, cifraFiltro, cifras, panel, tabla, vacio, falla } from "../ui.js";
+import { e, num, plan, dec, pct, fecha, estado, semaforo, textoSemaforo, cifra, cifraFiltro, cifras, panel, tabla, vacio, falla } from "../ui.js";
 import { columnas, barras, avance } from "../graficas.js";
 
 /* Carga varias cosas sin que el error de una tumbe las demás. */
@@ -27,8 +27,8 @@ const cumplimiento = {
       <section class="panel protagonista"><header><h2>Fabricado contra lo programado</h2>${estado(semaforo(m.semaforo), textoSemaforo(m.semaforo))}</header>
         <div class="grande">${e(pct(m.cumplimiento))}</div>${avance(m.cumplimiento, c.meta)}<p class="pie">La meta es ${e(pct(c.meta))}. Cuenta lo aprobado por el OPA.</p></section>
       <section class="panel">${cifras(
-        cifra("Programado", num(m.programadoCajas), "cajas"), cifra("Fabricado", num(m.fabricadoCajas), "cajas"),
-        cifra("Faltante", num(m.faltanteCajas), "cajas"), cifra("Extraoficiales", num(m.extraoficialesCajas), "cajas, aparte de la meta"))}</section>
+        cifra("Programado", plan(m.programadoCajas), m.programadoCajas ? "cajas" : "no hay cajas cargadas"), cifra("Fabricado", num(m.fabricadoCajas), "cajas"),
+        cifra("Faltante", m.programadoCajas ? num(m.faltanteCajas) : "Sin dato", m.programadoCajas ? "cajas" : ""), cifra("Extraoficiales", num(m.extraoficialesCajas), "cajas, aparte de la meta"))}</section>
       ${varios ? panel("Cumplimiento por día", columnas(c.porDia.map((d) => ({
         x: fecha(d.fechaOperativa), v: d.cumplimiento, apagada: (d.cumplimiento ?? 0) < c.meta,
         tip: `${fecha(d.fechaOperativa)}: ${pct(d.cumplimiento)}, ${num(d.fabricadoCajas)} de ${num(d.programadoCajas)} cajas` })),

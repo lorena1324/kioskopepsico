@@ -155,3 +155,17 @@ test("listado: un periodo cerrado no muestra a los que entraron después", async
   assert.deepEqual(filas({}), ["DEL01"]);
   assert.deepEqual(filas({ estado: "dentro" }), ["HOY01"]);
 });
+
+test("posiciones: si la función de Supabase falla, no tumba la pantalla ni cierra la sesión", async () => {
+  const guardado = globalThis.fetch;
+  const { api } = await import("../public/js/api.js");
+  const { juntar } = await import("../public/js/vistas/maquila.js");
+  globalThis.fetch = async () => { throw new TypeError("Failed to fetch"); };
+  const d = await juntar({ alm: api.almacenamiento(), otro: Promise.resolve(1) });
+  assert.equal(d.alm.error.codigo, "WMS");
+  assert.equal(d.otro, 1);
+  globalThis.fetch = async () => new Response("{}", { status: 404 });
+  await assert.rejects(api.almacenamiento(), (e) => e.codigo === "WMS");
+  assert.ok(api.haySesion());
+  globalThis.fetch = guardado;
+});

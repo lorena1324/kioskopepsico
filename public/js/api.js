@@ -136,12 +136,19 @@ export const api = {
   maquila: (recurso, { desde, hasta }) => encolar(recurso, desde, hasta),
 
   /* Posiciones de J3: las ocupadas vienen del WMS; el total, de config.js. */
+  /* Posiciones de J3: las ocupadas vienen del WMS; el total, de config.js.
+     Es un dato extra: si falla, sale "Sin dato" en su tarjeta y nada más (nunca cierra la sesión ni tumba la pantalla). */
   async almacenamiento() {
-    const r = await pedir(`${SUPABASE_URL}/functions/v1/${FUNCION_OCUPACION}`, { headers: { apikey: SUPABASE_CLAVE, Authorization: `Bearer ${await token()}` } });
-    const d = await r.json().catch(() => null);
-    if (r.status === 404) throw new ErrorKiosko("SIN_INSTALAR", "Falta publicar en Supabase la función de ocupación de la bodega.");
-    if (r.status === 401) { olvidar(); throw new ErrorKiosko("SESION", "La sesión venció. Inicie sesión de nuevo."); }
-    if (!r.ok || !d || typeof d.ocupadas !== "number") throw new ErrorKiosko(d?.codigo || "ERROR", d?.mensaje || "No se pudo leer la ocupación de la bodega.");
+    let r, d;
+    try {
+      r = await pedir(`${SUPABASE_URL}/functions/v1/${FUNCION_OCUPACION}`, { headers: { apikey: SUPABASE_CLAVE, Authorization: `Bearer ${await token()}` } });
+      d = await r.json().catch(() => null);
+    } catch (err) {
+      if (err.codigo === "SESION") throw err;
+      throw new ErrorKiosko("WMS", "No se pudo leer la ocupación de la bodega: falta publicar la función en Supabase o no responde.");
+    }
+    if (r.status === 404) throw new ErrorKiosko("WMS", "Falta publicar en Supabase la función de ocupación de la bodega.");
+    if (!r.ok || !d || typeof d.ocupadas !== "number") throw new ErrorKiosko("WMS", d?.mensaje || "No se pudo leer la ocupación de la bodega.");
     return { total: POSICIONES_J3, ocupadas: d.ocupadas, libres: POSICIONES_J3 - d.ocupadas, pct: (d.ocupadas / POSICIONES_J3) * 100, consultadoEn: d.consultadoEn, truncado: !!d.truncado };
   },
 

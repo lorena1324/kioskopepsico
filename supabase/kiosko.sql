@@ -135,6 +135,8 @@ begin
             'primerMuelle', coalesce(conf -> 'primerMuelle', '1'::jsonb),
             'limitePatio', coalesce(conf -> 'limitePatio', '120'::jsonb),
             'capacidadDiaria', coalesce(conf -> 'capacidadDiaria', '0'::jsonb),
+            -- Ubicaciones de almacenamiento (Configuración → Ocupación de bodega en RECEPCION-INLO).
+            'posicionesTotales', coalesce(conf -> 'posicionesTotales', '0'::jsonb),
             'tipologias', coalesce((
                 select jsonb_agg(jsonb_build_object('id', t -> 'id', 'nombre', t -> 'nombre', 'tiempos', t -> 'tiempos'))
                 from jsonb_array_elements(case when jsonb_typeof(conf -> 'tipologias') = 'array'

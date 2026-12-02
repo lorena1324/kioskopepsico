@@ -4,7 +4,7 @@ import { barras, columnas } from "../graficas.js";
 import { icono } from "../iconos.js";
 import { juntar } from "./maquila.js";
 import { dialogoJ3, situacionTexto } from "./vehiculos.js";
-import { dialogoAlmacen } from "./inicio.js";
+import { dialogoAlmacen, totalDe, totalPosiciones } from "./inicio.js";
 import { diaOperativo, metaMuelle, nombreTipologia, sumarDias, tiempos } from "../calculo.js";
 import { capacidad3pd, capacidadMaquila, meses3pd, mesesMaquila, tramosDeMeses } from "../capacidad.js";
 
@@ -106,10 +106,10 @@ async function vispera(api, r, perfil) {
 const deMas = (d) => ({ extra: d.vm && !d.vm.error ? d.vm.vehiculos : [], previos: Array.isArray(d.previos) ? d.previos : [] });
 
 const tpd = {
-  cargar: (api, r, { perfil }) => juntar({
-    v: api.vehiculos("3pd", r),
+  cargar: (api, r, { perfil }, lectura = api.vehiculos("3pd", r)) => juntar({
+    v: lectura,
     previos: vispera(api, r, perfil),
-    alm: api.almacenamiento(),
+    alm: totalPosiciones(lectura).then((t) => api.almacenamiento(t)),
     ...(perfil.secciones.includes("mq.vehiculos") ? { vm: api.vehiculos("mq", r) } : {}),
     meses: guardado(`3pd${r.hasta}`, () => Promise.all(tramosDeMeses(r.hasta).map((t) => api.vehiculos("3pd", t))).then((l) => {
       const unicos = new Map(l.flatMap((x) => x.vehiculos).map((x) => [x.id, x])); // los activos vienen en todos los tramos
@@ -123,7 +123,7 @@ const tpd = {
     return `<div class="hoja">${cabecera("Capacidad y despachos", "3PD, bodega J3", cuando(rango))}
       <div class="kpis">
         ${kpi("bodega", "Ocupación J3 ahora", ent(k.j3.pct), `${num(k.j3.ocupados)} de ${num(k.j3.total)} muelles`, "j3")}
-        ${d.alm && !d.alm.error ? kpi("caja", "Posiciones ocupadas", ent(d.alm.pct), `${num(d.alm.ocupadas)} de ${num(d.alm.total)}, ${num(d.alm.libres)} libres`, "almacen") : kpi("caja", "Posiciones ocupadas", "Sin dato", "sin conexión con el WMS", "almacen")}
+        ${d.alm && !d.alm.error ? kpi("caja", "Posiciones ocupadas", ent(d.alm.pct), `${num(d.alm.ocupadas)} de ${num(d.alm.total)}, ${num(d.alm.libres)} libres`, "almacen") : kpi("caja", "Posiciones ocupadas", "Sin dato", `${num(totalDe(d.v))} en total, faltan las ocupadas`, "almacen")}
         ${kpi("reloj", "Ocupación del periodo", ent(k.muelles.general), conMq ? "muelles, 3PD y Maquila" : "muelles, solo 3PD", "ocupacion")}
         ${kpi("calendario", "Capacidad diaria usada", k.usoDiario === null ? "Sin configurar" : ent(k.usoDiario), k.capacidad ? `${dec(k.entradas / dias)} de ${num(k.capacidad)} vehículos` : "", "capacidad")}
         ${kpi("camion", "Vehículos despachados", num(k.despachados), `de ${num(k.entradas)} que entraron`, "despachados")}

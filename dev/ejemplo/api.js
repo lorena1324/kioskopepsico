@@ -87,10 +87,10 @@ export const api = {
   perfil: async () => ({ nombre: `Ejemplo ${ROLES[rol].nombre}`, rol, secciones: ROLES[rol].secciones }),
   salir: async () => { rol = null; },
   async vehiculos(s, r) {
-    return { corte: 6, ...r, config: { muelles: 8, primerMuelle: 1, limitePatio: 120, capacidadDiaria: 12, tipologias: TIPOS.map(([id, nombre]) => ({ id, nombre, tiempos: { Cargue: { meta: META[id], metaPaletizado: 45 }, Descargue: { meta: META[id] } } })) }, muellesOtroCanal: s === "mq" ? ["1", "2", "4", "6"] : ["5"], vehiculos: VACIO ? [] : [...(s === "mq" ? VM : V3), ...historia(s === "mq" ? "MQ" : "3PD", r)] };
+    return { corte: 6, ...r, config: { muelles: 8, primerMuelle: 1, posicionesTotales: 1852, limitePatio: 120, capacidadDiaria: 12, tipologias: TIPOS.map(([id, nombre]) => ({ id, nombre, tiempos: { Cargue: { meta: META[id], metaPaletizado: 45 }, Descargue: { meta: META[id] } } })) }, muellesOtroCanal: s === "mq" ? ["1", "2", "4", "6"] : ["5"], vehiculos: VACIO ? [] : [...(s === "mq" ? VM : V3), ...historia(s === "mq" ? "MQ" : "3PD", r)] };
   },
   async maquila(recurso, r) { if (new URLSearchParams(location.search).get("ejemplo") === "sinmq") throw falla("MQ_SIN_CONFIGURAR", "Maquila todavía no está conectada al kiosko."); return VACIO ? sinNada[recurso] : MAQUILA[recurso](r); },
-  almacenamiento: async () => (VACIO ? { total: 1852, ocupadas: 0, libres: 1852, pct: 0, consultadoEn: new Date().toISOString() } : { total: 1852, ocupadas: 1162, libres: 690, pct: (1162 / 1852) * 100, consultadoEn: new Date().toISOString() }),
+  almacenamiento: async (total = 1852) => (VACIO ? { total: 1852, ocupadas: 0, libres: 1852, pct: 0, consultadoEn: new Date().toISOString() } : { total: 1852, ocupadas: 1162, libres: 690, pct: (1162 / 1852) * 100, consultadoEn: new Date().toISOString() }),
   usuarios: async () => structuredClone(LISTA),
   guardarUsuario: async (u) => { LISTA = LISTA.map((x) => (x.id === u.id ? { ...x, ...u, asignado: true } : x)); },
 };

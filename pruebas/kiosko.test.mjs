@@ -169,3 +169,12 @@ test("posiciones: si la función de Supabase falla, no tumba la pantalla ni cier
   assert.ok(api.haySesion());
   globalThis.fetch = guardado;
 });
+
+test("posiciones: el total sale de RECEPCION-INLO y si no está, del valor por defecto", async () => {
+  const { totalDe, totalPosiciones } = await import("../public/js/vistas/inicio.js");
+  assert.equal(totalDe({ config: { posicionesTotales: 2000 } }), 2000);
+  assert.equal(totalDe({ config: {} }), 1852);
+  assert.equal(totalDe({ error: new Error("x") }), 1852);
+  assert.equal(await totalPosiciones(Promise.resolve({ config: { posicionesTotales: 1700 } })), 1700);
+  assert.equal(await totalPosiciones(Promise.reject(new Error("x"))), undefined);
+});

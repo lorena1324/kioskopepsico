@@ -138,7 +138,7 @@ export const api = {
   /* Posiciones de J3: las ocupadas vienen del WMS; el total, de config.js. */
   /* Posiciones de J3: las ocupadas vienen del WMS; el total, de config.js.
      Es un dato extra: si falla, sale "Sin dato" en su tarjeta y nada más (nunca cierra la sesión ni tumba la pantalla). */
-  async almacenamiento() {
+  async almacenamiento(total = POSICIONES_J3) {
     let r, d;
     try {
       r = await pedir(`${SUPABASE_URL}/functions/v1/${FUNCION_OCUPACION}`, { headers: { apikey: SUPABASE_CLAVE, Authorization: `Bearer ${await token()}` } });
@@ -149,7 +149,7 @@ export const api = {
     }
     if (r.status === 404) throw new ErrorKiosko("WMS", "Falta publicar en Supabase la función de ocupación de la bodega.");
     if (!r.ok || !d || typeof d.ocupadas !== "number") throw new ErrorKiosko("WMS", d?.mensaje || "No se pudo leer la ocupación de la bodega.");
-    return { total: POSICIONES_J3, ocupadas: d.ocupadas, libres: POSICIONES_J3 - d.ocupadas, pct: (d.ocupadas / POSICIONES_J3) * 100, consultadoEn: d.consultadoEn, truncado: !!d.truncado };
+    return { total, ocupadas: d.ocupadas, libres: total - d.ocupadas, pct: (d.ocupadas / total) * 100, consultadoEn: d.consultadoEn, truncado: !!d.truncado };
   },
 
   usuarios: () => rpc("kiosko_admin_lista"),

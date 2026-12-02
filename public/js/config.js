@@ -4,7 +4,8 @@
 export const SUPABASE_URL = "https://kihpfbxgdjnwkhsobpez.supabase.co";
 export const SUPABASE_CLAVE = "sb_publishable_zSUQYGfgS74jbb1JfcBbkg_Q2BkgsIH";
 
-/* Posiciones de almacenamiento que J3 ofrece a PepsiCo. Las ocupadas salen del WMS (supabase/functions/kiosko-ocupacion). */
+/* Posiciones de almacenamiento de J3 mientras supabase/kiosko.sql no traiga las de RECEPCION-INLO
+   (Configuración → Ocupación de bodega → Ubicaciones totales). Las ocupadas salen del WMS (supabase/functions/kiosko-ocupacion). */
 export const POSICIONES_J3 = 1852;
 /* Nombre con el que quedó publicada la función en Supabase. */
 export const FUNCION_OCUPACION = "kiosko-ocupacion";

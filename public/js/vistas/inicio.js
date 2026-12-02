@@ -6,6 +6,7 @@ import { juntar } from "./maquila.js";
 import { detalleMuelle, dialogoJ3, situacionTexto } from "./vehiculos.js";
 import { diaOperativo, enMuelle, enPatio, nombreTipologia, resumenCitas, situacion, sumarDias, tiempos } from "../calculo.js";
 import { ocupacionJ3 } from "../capacidad.js";
+import { POSICIONES_J3 } from "../config.js";
 import { cambio, cumplimientoGeneral, estadoMaquila, evolucion, novedades, patioGeneral, rangoPrevio, vehiculosDe } from "../resumen.js";
 
 const hay = (x) => x && !x.error;
@@ -35,7 +36,7 @@ async function cargar(api, r, { perfil, filtros }) {
   if (ve("mq.remisiones")) p.r = api.maquila("remisiones", r);
   if (ve("mq.inventario")) p.i = api.maquila("inventario", r);
   if (ve("mq.vehiculos")) { p.vm = api.vehiculos("mq", r); p.vmAntes = api.vehiculos("mq", antes); }
-  if (ve("3pd.")) { p.v = api.vehiculos("3pd", r); p.vAntes = api.vehiculos("3pd", antes); p.alm = api.almacenamiento(); }
+  if (ve("3pd.")) { p.v = api.vehiculos("3pd", r); p.vAntes = api.vehiculos("3pd", antes); p.alm = totalPosiciones(p.v).then((t) => api.almacenamiento(t)); }
   if (cerrado(r)) { // un día a medias no se compara con uno completo
     if (p.c) p.cAntes = api.maquila("cumplimiento", antes);
     if (p.a) p.aAntes = api.maquila("averias", antes);
@@ -145,7 +146,7 @@ function pintar(d, { perfil, rango, filtros }) {
       ${kpi("alertas", "alerta", "Alertas activas", num(x.avisos.length), `<small>${x.avisos.length ? "Ver cuáles" : "Nada pendiente"}</small>`, x.avisos.length ? "naranja" : "")}
       ${kpi("general", "check", "Cumplimiento general", g === null ? "Sin dato" : pct(Math.round(g)), g === null ? "" : x.general.partes.length === 1 && x.incompletas.length ? `<small>Solo ${x.general.partes[0].nombre}</small>` : `<i class="barrita"><i style="width:${Math.min(100, g)}%"></i></i>`, "verde")}
       ${hay(d.v) && perfil.secciones.includes("3pd.muelles") ? kpiJ3(ocupacionJ3(d.v)) : ""}
-      ${d.alm ? (hay(d.alm) ? kpiAlmacen(d.alm) : kpi("almacen", "caja", "Posiciones J3", "Sin dato", "<small>Sin conexión con el WMS</small>")) : ""}
+      ${d.alm ? (hay(d.alm) ? kpiAlmacen(d.alm) : kpi("almacen", "caja", "Posiciones J3", "Sin dato", `<small>${num(totalDe(d.v))} en total, faltan las ocupadas</small>`)) : ""}
       ${x.patio ? kpi("patio", "reloj", "Espera en patio", dur(x.patio.promedio), tendencia(x.patio.diferencia, { unidad: " min", mejor: "bajar" })) : ""}
     </div>
     <div class="ops">${ve("mq.") ? tarjetaMaquila(d, x, perfil) : ""}${ve("3pd.") ? tarjeta3pd(d, x, perfil) : ""}</div>
@@ -163,8 +164,12 @@ const tablaVehiculos = (filas, siVacia) => tabla([
   { t: "Entrada", v: (f) => e(fechaHora(f.v.horaEntrada)) }, { t: "Salida", v: (f) => e(fechaHora(f.v.horaSalida)) }, { t: "Patio", c: "n", v: (f) => dur(tiempos(f.v).patio) }, { t: "Estado", v: (f) => situacionTexto(f.v) },
 ], filas, siVacia);
 
+/* Las ubicaciones totales se configuran en RECEPCION-INLO (Ocupación de bodega); sin ellas, las de config.js. */
+export const totalDe = (v) => (v && !v.error && Number(v.config?.posicionesTotales)) || POSICIONES_J3;
+export const totalPosiciones = (lectura) => lectura.then((v) => Number(v.config?.posicionesTotales) || undefined, () => undefined);
+
 export function dialogoAlmacen(a) {
-  if (a.error) return { titulo: "Posiciones de J3", nota: "", cuerpo: `<ul class="frases"><li>${e(a.error.message)}</li></ul>` };
+  if (a.error) return { titulo: "Posiciones de J3", nota: "Las ubicaciones totales salen de RECEPCION-INLO (Configuración, Ocupación de bodega). Las ocupadas, del inventario del WMS.", cuerpo: `<ul class="frases"><li>${e(a.error.message)}</li></ul>` };
   const dato = (t, v) => `<div><dt>${e(t)}</dt><dd>${e(v)}</dd></div>`;
   return { titulo: `Posiciones de J3: ${pct(Math.round(a.pct))} ocupadas`, nota: `Las ocupadas salen del saldo de inventario del WMS (Iztech): ubicaciones de J3 con mercancía. Leído a las ${new Date(a.consultadoEn).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", hour12: false })}.${a.truncado ? " El inventario era muy grande y se leyó solo una parte." : ""}`,
     cuerpo: `<dl class="ficha-vehiculo">${dato("Posiciones ofrecidas", num(a.total))}${dato("Ocupadas", num(a.ocupadas))}${dato("Libres", num(a.libres))}${dato("Ocupación", pct(Math.round(a.pct)))}</dl>` };

@@ -27,8 +27,8 @@ test("meses 3PD: sin cancelados ni otros canales", () => {
 
 test("ocupación: el mismo muelle no suma doble y se recorta al periodo", () => {
   const o = ocupacionMuelles(datos([v("a", 1, "08:00", "12:00"), v("b", 1, "10:00", "14:00"), v("c", 1, "04:00", "07:00")]), [], fin);
-  assert.deepEqual(o.lista.map((m) => m.minutos), [420, 0]); // 6-7 y 8-14
-  assert.equal(Math.round(o.general * 10) / 10, 14.6);
+  assert.deepEqual(o.lista.map((m) => m.minutos), [420, 0, 0, 0, 0, 0, 0]); // 6-7 y 8-14; J3 tiene 7 muelles
+  assert.equal(Math.round(o.general * 10) / 10, 4.2);
   const r = ratosEnMuelle({ horaSalida: `${dia}T12:00`, historial: [{ fecha: `${dia}T08:00`, tipo: "entrada", ubicacion: "Patio" }, { fecha: `${dia}T09:00`, tipo: "ubicacion", ubicacion: "Muelle 3" }, { fecha: `${dia}T10:00`, tipo: "ubicacion", ubicacion: "Muelle 4 - B" }, { fecha: `${dia}T12:00`, tipo: "salida" }] });
   assert.deepEqual(r.map((x) => [x.n, (x.fin - x.ini) / 6e4]), [["3", 60], ["4", 120]]);
 });
@@ -37,7 +37,7 @@ test("nivel de J3: muelles ocupados por cualquier canal, una sola vez", () => {
   const en = (id, n) => v(id, n, "08:00", null, { ubicacion: "Muelle", numeroMuelle: n });
   const d = { ...datos([en("a", 1), en("b", 1), v("c", 2, "08:00", "09:00"), v("p", 3, "08:00", null, { ubicacion: "Patio" })], { muelles: 4 }), muellesOtroCanal: ["3", null] };
   const j = ocupacionJ3(d);
-  assert.deepEqual([j.ocupados, j.libres, j.total, j.pct], [2, 2, 4, 50]);
+  assert.deepEqual([j.ocupados, j.libres, j.total, j.pct], [2, 5, 7, (2 / 7) * 100]);
   assert.equal(ocupacionJ3(datos([])).pct, 0);
 });
 
@@ -64,8 +64,9 @@ test("Maquila: ocupación sobre las líneas activas; un día sin plan no la dilu
   assert.equal(capacidadMaquila({ lineasActivas: 2, dias: [] }).ocupacion, null);
 });
 
-test("las vistas de capacidad no son permisos nuevos", () => {
-  assert.equal(ASIGNABLES.length, 8);
+test("las vistas de capacidad no son permisos nuevos; cada bodega sí", () => {
+  assert.equal(ASIGNABLES.length, 11);
+  assert.deepEqual(ASIGNABLES.filter((s) => s.startsWith("bodegas.")), ["bodegas.j3", "bodegas.j4", "bodegas.b9"]);
   for (const r of Object.values(ROLES)) assert.ok(r.secciones.every((s) => !SECCIONES[s].permiso));
 });
 

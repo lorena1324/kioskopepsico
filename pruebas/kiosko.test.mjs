@@ -44,9 +44,14 @@ test("máximo 4 horas, igual en muelle y en patio, sin importar el tipo de vehí
   assert.deepEqual([patio("08:01").nivel, patio("08:00").nivel, patio("08:00").meta], ["bueno", "malo", 240]);
 });
 
-test("muelles: 8 por defecto, y los del otro canal no salen libres", () => {
+test("muelles: J3 tiene 7, J4 3 y B9 1, y los del otro canal no salen libres", () => {
   const m = muelles({ config: { muelles: 0 }, muellesOtroCanal: ["5", null], vehiculos: [{ ubicacion: "Muelle", numeroMuelle: 2, horaSalida: null }] });
-  assert.equal(m.length, 8);
+  assert.equal(m.length, 7);
+  assert.equal(muelles({ config: { muelles: 8 }, vehiculos: [] }).length, 7);
+  assert.equal(muelles({ bodega: "J4", config: {}, vehiculos: [] }).length, 3);
+  assert.equal(muelles({ bodega: "B9", config: {}, vehiculos: [] }).length, 1);
+  // Un vehículo en un muelle que no está en la cuenta no se pierde.
+  assert.deepEqual(muelles({ bodega: "B9", config: {}, vehiculos: [{ ubicacion: "Muelle", numeroMuelle: 4, horaSalida: null }] }).map((x) => x.n), ["1", "4"]);
   assert.ok(m[1].vehiculo && m[4].otro && !m[0].vehiculo && !m[0].otro);
 });
 
@@ -186,7 +191,7 @@ test("muelles: del otro canal se ve la placa solo si llegan sus vehículos", asy
   const { conOtroCanal } = await import("../public/js/calculo.js");
   const d = { config: { muelles: 4 }, muellesOtroCanal: ["2", "3"], vehiculos: [{ placa: "AAA111", ubicacion: "Muelle", numeroMuelle: 1, horaSalida: null }] };
   const mq = { vehiculos: [{ placa: "MQ0002", canal: "MQ", ubicacion: "Muelle", numeroMuelle: 2, horaSalida: null }, { placa: "MQ0009", canal: "MQ", ubicacion: "Muelle", numeroMuelle: 4, horaSalida: "2026-12-02T08:00" }] };
-  assert.deepEqual(muelles(d).map((m) => [m.n, m.vehiculo?.placa ?? null, m.otro, m.ajeno?.placa ?? null]), [["1", "AAA111", false, null], ["2", null, true, null], ["3", null, true, null], ["4", null, false, null]]);
-  assert.deepEqual(muelles(conOtroCanal(d, mq)).map((m) => [m.n, m.otro, m.ajeno?.placa ?? null]), [["1", false, null], ["2", true, "MQ0002"], ["3", true, null], ["4", false, null]]);
+  assert.deepEqual(muelles(d).slice(0, 4).map((m) => [m.n, m.vehiculo?.placa ?? null, m.otro, m.ajeno?.placa ?? null]), [["1", "AAA111", false, null], ["2", null, true, null], ["3", null, true, null], ["4", null, false, null]]);
+  assert.deepEqual(muelles(conOtroCanal(d, mq)).slice(0, 4).map((m) => [m.n, m.otro, m.ajeno?.placa ?? null]), [["1", false, null], ["2", true, "MQ0002"], ["3", true, null], ["4", false, null]]);
   assert.equal(conOtroCanal(d, { error: {} }), d);
 });

@@ -89,6 +89,15 @@ export const api = {
   async vehiculos(s, r) {
     return { corte: 6, ...r, config: { muelles: 8, primerMuelle: 1, posicionesTotales: 1852, limitePatio: 120, capacidadDiaria: 12, tipologias: TIPOS.map(([id, nombre]) => ({ id, nombre, tiempos: { Cargue: { meta: META[id], metaPaletizado: 45 }, Descargue: { meta: META[id] } } })) }, muellesOtroCanal: s === "mq" ? ["1", "2", "4", "6"] : ["5"], vehiculos: VACIO ? [] : [...(s === "mq" ? VM : V3), ...historia(s === "mq" ? "MQ" : "3PD", r)] };
   },
+  async bodega(b, r) {
+    const base = await this.vehiculos("3pd", r), ct = (l, texto) => l.map((v) => ({ ...v, canalTexto: texto ?? v.canal }));
+    const OTRAS = {
+      J4: [vehiculo(50, "Otro", 60, { muelle: 1, placa: "JKL204" }), vehiculo(51, "Otro", 262, { muelle: 3, placa: "MNO318" }), vehiculo(52, "Otro", 30, { placa: "PQR451" }), vehiculo(53, "Otro", 200, { salio: 40, placa: "STU562" })],
+      B9: [vehiculo(60, "Otro", 45, { muelle: 1, placa: "VWX673" }), vehiculo(61, "Otro", 25, { placa: "YZA784" }), vehiculo(62, "Otro", 300, { salio: 90, placa: "BCD895" })],
+    };
+    const vehiculos = VACIO ? [] : b === "J3" ? [...ct(V3), ...ct(VM, "MQ")] : ct(OTRAS[b], b === "J4" ? "Alkosto" : "");
+    return { ...base, bodega: b, config: { ...base.config, muelles: 0 }, muellesOtroCanal: [], vehiculos };
+  },
   async maquila(recurso, r) { if (new URLSearchParams(location.search).get("ejemplo") === "sinmq") throw falla("MQ_SIN_CONFIGURAR", "Maquila todavía no está conectada al kiosko."); return VACIO ? sinNada[recurso] : MAQUILA[recurso](r); },
   almacenamiento: async (total = 1852) => {
     const porSeccion = VACIO ? {} : { Almacenamiento: 1303, Picking: 339, BQUILLA: 120, "Almacenamiento 1,60": 108, Recibo: 82, Averias: 20 };

@@ -8,13 +8,14 @@
    QUÉ AGREGA
      · tabla  kiosko_usuarios        quién entra al kiosko y qué ve
      · función kiosko_perfil         el perfil de quien inició sesión
-     · función kiosko_vehiculos      los vehículos de PepsiCo (bodega J3)
+     · función kiosko_vehiculos      los vehículos de PepsiCo (bodega J3) por canal
+     · función kiosko_bodega         vehículos y muelles de J3, J4 o B9 (todos los canales)
      · funciones kiosko_admin_*      la pantalla "Usuarios y visión"
 
    QUÉ NO TOCA
      Ninguna tabla, regla ni usuario de RECEPCION-INLO cambia. El kiosko
-     solo LEE, y solo la bodega J3: J4 (Alkosto) y B9 nunca salen por aquí.
-     No salen conductor, cédula, operarios ni cobros.
+     solo LEE. J4 y B9 salen solo por kiosko_bodega y solo a quien tenga la
+     visión "bodegas.j4" o "bodegas.b9". No salen conductor, cédula, operarios ni cobros.
    ========================================================= */
 
 create table if not exists public.kiosko_usuarios (
@@ -35,7 +36,8 @@ alter table public.kiosko_usuarios drop constraint if exists kiosko_usuarios_sec
 alter table public.kiosko_usuarios add constraint kiosko_usuarios_secciones_check
     check (secciones <@ array[
         'mq.cumplimiento', 'mq.averias', 'mq.remisiones', 'mq.inventario', 'mq.vehiculos',
-        '3pd.muelles', '3pd.vehiculos', '3pd.tiempos'
+        '3pd.muelles', '3pd.vehiculos', '3pd.tiempos',
+        'bodegas.j3', 'bodegas.j4', 'bodegas.b9'
     ]::text[]);
 
 -- Cerrada por completo: solo se entra por las funciones de abajo.
@@ -56,7 +58,8 @@ declare
     k      public.kiosko_usuarios;
     todas  constant text[] := array[
         'mq.cumplimiento', 'mq.averias', 'mq.remisiones', 'mq.inventario', 'mq.vehiculos',
-        '3pd.muelles', '3pd.vehiculos', '3pd.tiempos'];
+        '3pd.muelles', '3pd.vehiculos', '3pd.tiempos',
+        'bodegas.j3', 'bodegas.j4', 'bodegas.b9'];
 begin
     if auth.uid() is null then return null; end if;
 
@@ -89,12 +92,13 @@ as $$
 $$;
 
 
-/* ---------- Vehículos de PepsiCo (J3) ----------
-   segmento '3pd' → canal 3PD y los que quedaron sin canal claro ("Otro")
-   segmento 'mq'  → canal MQ (los que van o vienen de Maquila)
+/* ---------- Lectura de vehículos de una bodega (interna) ----------
+   oper     'J3', 'J4' o 'B9' (columna operacion de RECEPCION-INLO)
+   segmento '3pd' → canal 3PD y "Otro"; 'mq' → canal MQ; null → todos los canales.
    Trae los activos de ahora y los que entraron entre `desde` y `hasta`,
-   con el día operativo de 6 a 6 (igual que RECEPCION-INLO). */
-create or replace function public.kiosko_vehiculos(segmento text, desde date, hasta date)
+   con el día operativo de 6 a 6 (igual que RECEPCION-INLO).
+   No se da a nadie: solo la llaman kiosko_vehiculos y kiosko_bodega, que revisan la visión. */
+create or replace function public.kiosko_leer(oper text, segmento text, desde date, hasta date)
 returns jsonb
 language plpgsql stable security definer set search_path = public
 as $$
@@ -104,29 +108,18 @@ declare
     ini    text;
     fin    text;
 begin
-    if segmento = '3pd' then
-        if not public.kiosko_puede('3pd.muelles', '3pd.vehiculos', '3pd.tiempos') then
-            raise exception 'SIN_VISION' using errcode = '42501';
-        end if;
-    elsif segmento = 'mq' then
-        if not public.kiosko_puede('mq.vehiculos') then
-            raise exception 'SIN_VISION' using errcode = '42501';
-        end if;
-    else
-        raise exception 'SEGMENTO_INVALIDO' using errcode = '22023';
-    end if;
-
     if desde is null or hasta is null or hasta < desde or hasta - desde > 92 then
         raise exception 'RANGO_INVALIDO' using errcode = '22023';
     end if;
 
-    select c.datos into conf from public.config c where c.id = 'J3';
+    select c.datos into conf from public.config c where c.id = oper;
     corte := case when jsonb_typeof(conf -> 'horaCorte') = 'number'
                   then least(greatest((conf ->> 'horaCorte')::numeric, 0), 23)::int else 6 end;
     ini := to_char(desde, 'YYYY-MM-DD') || 'T' || lpad(corte::text, 2, '0') || ':00';
     fin := to_char(hasta + 1, 'YYYY-MM-DD') || 'T' || lpad(corte::text, 2, '0') || ':00';
 
     return jsonb_build_object(
+        'bodega', oper,
         'corte', corte,
         'desde', desde,
         'hasta', hasta,
@@ -142,12 +135,12 @@ begin
                 from jsonb_array_elements(case when jsonb_typeof(conf -> 'tipologias') = 'array'
                                                then conf -> 'tipologias' else '[]'::jsonb end) t), '[]'::jsonb)),
         -- Muelles ocupados por el otro canal: solo el número, para que el tablero no los muestre libres.
-        'muellesOtroCanal', coalesce((
+        'muellesOtroCanal', case when segmento is null then '[]'::jsonb else coalesce((
             select jsonb_agg(v.datos -> 'numeroMuelle')
             from public.vehiculos v
-            where v.operacion = 'J3' and v.datos ->> 'horaSalida' is null
+            where v.operacion = oper and v.datos ->> 'horaSalida' is null
               and (v.datos ->> 'ubicacion' = 'Muelle' or v.datos ->> 'destino' like 'Muelle%')
-              and (upper(trim(coalesce(v.datos ->> 'canal', ''))) = 'MQ') <> (segmento = 'mq')), '[]'::jsonb),
+              and (upper(trim(coalesce(v.datos ->> 'canal', ''))) = 'MQ') <> (segmento = 'mq')), '[]'::jsonb) end,
         'vehiculos', coalesce((
             select jsonb_agg(jsonb_build_object(
                 'id', v.id,
@@ -155,6 +148,7 @@ begin
                 'canal', case when upper(trim(coalesce(v.datos ->> 'canal', ''))) = 'MQ' then 'MQ'
                               when upper(coalesce(v.datos ->> 'canal', '')) like '%3PD%' then '3PD'
                               else 'Otro' end,
+                'canalTexto', v.datos -> 'canal',
                 'horaEntrada', v.datos -> 'horaEntrada',
                 'horaSalida', v.datos -> 'horaSalida',
                 'programado', v.datos -> 'programado',
@@ -181,11 +175,53 @@ begin
                     where h ->> 'tipo' in ('entrada', 'ubicacion', 'salida', 'cancelacion')), '[]'::jsonb)
             ) order by v.datos ->> 'horaEntrada' desc)
             from public.vehiculos v
-            where v.operacion = 'J3'
-              and (upper(trim(coalesce(v.datos ->> 'canal', ''))) = 'MQ') = (segmento = 'mq')
+            where v.operacion = oper
+              and (segmento is null or (upper(trim(coalesce(v.datos ->> 'canal', ''))) = 'MQ') = (segmento = 'mq'))
               and (v.datos ->> 'horaSalida' is null
                    or (v.datos ->> 'horaEntrada' >= ini and v.datos ->> 'horaEntrada' < fin))), '[]'::jsonb)
     );
+end
+$$;
+
+
+/* ---------- Vehículos de PepsiCo (J3) por canal ----------
+   segmento '3pd' → canal 3PD y los que quedaron sin canal claro ("Otro")
+   segmento 'mq'  → canal MQ (los que van o vienen de Maquila) */
+create or replace function public.kiosko_vehiculos(segmento text, desde date, hasta date)
+returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+    if segmento = '3pd' then
+        if not public.kiosko_puede('3pd.muelles', '3pd.vehiculos', '3pd.tiempos') then
+            raise exception 'SIN_VISION' using errcode = '42501';
+        end if;
+    elsif segmento = 'mq' then
+        if not public.kiosko_puede('mq.vehiculos') then
+            raise exception 'SIN_VISION' using errcode = '42501';
+        end if;
+    else
+        raise exception 'SEGMENTO_INVALIDO' using errcode = '22023';
+    end if;
+    return public.kiosko_leer('J3', segmento, desde, hasta);
+end
+$$;
+
+
+/* ---------- Vehículos y muelles de una bodega (J3, J4 o B9), todos los canales ----------
+   Pide la visión "bodegas.j3", "bodegas.j4" o "bodegas.b9". */
+create or replace function public.kiosko_bodega(bodega text, desde date, hasta date)
+returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+    if bodega is null or upper(bodega) not in ('J3', 'J4', 'B9') then
+        raise exception 'BODEGA_INVALIDA' using errcode = '22023';
+    end if;
+    if not public.kiosko_puede('bodegas.' || lower(bodega)) then
+        raise exception 'SIN_VISION' using errcode = '42501';
+    end if;
+    return public.kiosko_leer(upper(bodega), null, desde, hasta);
 end
 $$;
 
@@ -239,9 +275,12 @@ $$;
 revoke all on function public.kiosko_perfil() from public, anon;
 revoke all on function public.kiosko_puede(text[]) from public, anon, authenticated;
 revoke all on function public.kiosko_vehiculos(text, date, date) from public, anon;
+revoke all on function public.kiosko_leer(text, text, date, date) from public, anon, authenticated;
+revoke all on function public.kiosko_bodega(text, date, date) from public, anon;
 revoke all on function public.kiosko_admin_lista() from public, anon;
 revoke all on function public.kiosko_admin_guardar(uuid, text, text, text[], boolean) from public, anon;
 grant execute on function public.kiosko_perfil() to authenticated;
 grant execute on function public.kiosko_vehiculos(text, date, date) to authenticated;
+grant execute on function public.kiosko_bodega(text, date, date) to authenticated;
 grant execute on function public.kiosko_admin_lista() to authenticated;
 grant execute on function public.kiosko_admin_guardar(uuid, text, text, text[], boolean) to authenticated;

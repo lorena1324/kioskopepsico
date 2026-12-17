@@ -19,8 +19,8 @@ export function tableroMuelles(d, canal) {
     if (v) {
       const s = situacion(v, d.config);
       const av = Math.max(0, Math.min(100, Number(v.avance) || 0));
-      return `<li class="ocupado ${s.nivel}" tabindex="0" role="button" data-dialogo="muelle:${e(n)}"><b class="n">${e(n)}</b><strong>${e(v.placa)}</strong><span>${e([v.avanceTipo || v.tipo, nombreTipologia(v, d.config)].filter(Boolean).join(", "))}</span>
-        <div class="avance" style="--p:${av}%"><i></i></div><span>${av} % de avance</span>${estado(s.nivel, dur(s.min))}${v.sinCabezote ? "<small>Sin cabezote</small>" : ""}${v.canal === "Otro" ? "<small>Sin canal</small>" : ""}</li>`;
+      return `<li class="ocupado ${s.nivel}" tabindex="0" role="button" data-dialogo="muelle:${e(n)}"><b class="n">${e(n)}</b><strong>${e(v.placa)}</strong><span>${e([canal === "bodega" ? canalDe(v, canal) : "", v.avanceTipo || v.tipo, nombreTipologia(v, d.config)].filter(Boolean).join(", "))}</span>
+        <div class="avance" style="--p:${av}%"><i></i></div><span>${av} % de avance</span>${estado(s.nivel, dur(s.min))}${v.sinCabezote ? "<small>Sin cabezote</small>" : ""}${v.canal === "Otro" && canal !== "bodega" ? "<small>Sin canal</small>" : ""}</li>`;
     }
     if (a) {
       const s = situacion(a, d.config);
@@ -35,11 +35,12 @@ export function detalleMuelle(datos, n, canal) {
   const m = muelles(datos).find((y) => y.n === n);
   if (!m?.vehiculo && !m?.ajeno) return { titulo: `Muelle ${n}`, nota: "", cuerpo: vacio(m?.otro ? (canal === "mq" ? "Ocupado por un vehículo del otro canal." : "Ocupado por un vehículo de Maquila.") : "Está libre.") };
   const v = m.vehiculo || m.ajeno, s = situacion(v, datos.config), t = tiempos(v), dato = (a, b) => `<div><dt>${e(a)}</dt><dd>${b}</dd></div>`;
-  return { titulo: `Muelle ${n}: ${v.placa}`, nota: "", cuerpo: `<dl class="ficha-vehiculo">${dato("Canal", e(canalDe(v, canal)))}${dato("Operación", e(v.avanceTipo || v.tipo))}${dato("Vehículo", e(nombreTipologia(v, datos.config) || "Sin tipología"))}${dato("Avance", `${num(Number(v.avance) || 0)} %`)}${dato("Entrada", e(fechaHora(v.horaEntrada)))}${dato("Cita", e(v.programado ? fechaHora(v.horaProgramacion) : "Sin cita"))}${dato("En patio", dur(t.patio))}${dato("En muelle", dur(t.muelle))}${dato("Máximo permitido", "4 h")}${dato("Estado", estado(s.nivel, TEXTO_NIVEL[s.nivel]))}</dl>` };
+  return { titulo: `Muelle ${n}: ${v.placa}`, nota: "", cuerpo: `<dl class="ficha-vehiculo">${dato("Canal", e(canalDe(v, canal)))}${dato("Operación", e(v.avanceTipo || v.tipo))}${dato("Vehículo", e(nombreTipologia(v, datos.config) || "Sin tipología"))}${dato("Avance", `${num(Math.max(0, Math.min(100, Number(v.avance) || 0)))} %`)}${dato("Entrada", e(fechaHora(v.horaEntrada)))}${dato("Cita", e(v.programado ? fechaHora(v.horaProgramacion) : "Sin cita"))}${dato("En patio", dur(t.patio))}${dato("En muelle", dur(t.muelle))}${dato("Máximo permitido", "4 h")}${dato("Estado", estado(s.nivel, TEXTO_NIVEL[s.nivel]))}</dl>` };
 }
 
-/* Canal que se muestra: en el tablero de 3PD lo ajeno es Maquila, y al revés. */
-const canalDe = (v, canal) => (v.canal === "MQ" ? "Maquila" : v.canal === "3PD" ? "3PD" : canal === "mq" ? "3PD" : "Maquila");
+/* Canal que se muestra: en el tablero de 3PD lo ajeno es Maquila, y al revés. En Bodegas, el canal tal como lo anotó RECEPCION-INLO. */
+export const canalDe = (v, canal) => (v.canal === "MQ" ? "Maquila" : v.canal === "3PD" ? "3PD"
+  : canal === "bodega" ? String(v.canalTexto || "").trim() || "Sin canal" : canal === "mq" ? "3PD" : "Maquila");
 
 /* Nivel de J3 muelle por muelle. Del otro canal se ve la placa solo si quien mira también tiene visión de ese canal. */
 export function dialogoJ3(datos) {

@@ -1,3 +1,5 @@
+import { MUELLES } from "./config.js";
+
 /* Reglas de 3PD, las mismas de RECEPCION-INLO (shared/services/eventos.js y config.js). Sin pantalla: se prueban solas. */
 
 /* RECEPCION guarda la hora de Colombia sin zona ("2026-11-30T07:40"): se fija aquí para que no dependa del equipo. */
@@ -99,7 +101,7 @@ export function situacion(v, config, ahora = Date.now()) {
 }
 
 export function muelles(datos) {
-  const total = Number(datos.config?.muelles) || 8; // J3 opera con 8 mientras no se configure
+  const total = MUELLES[datos.bodega || "J3"] || Number(datos.config?.muelles) || MUELLES.J3;
   const primero = Math.max(1, Number(datos.config?.primerMuelle) || 1);
   const lista = Array.from({ length: total }, (_, i) => String(primero + i));
   const ocupan = datos.vehiculos.filter(enMuelle);

@@ -6,12 +6,13 @@ import { icono, muelleSvg } from "./iconos.js";
 import { olvidarCopias, panorama } from "./vistas/inicio.js";
 import { vistasMaquila } from "./vistas/maquila.js";
 import { vistasVehiculos } from "./vistas/vehiculos.js";
+import { vistasBodegas } from "./vistas/bodegas.js";
 import { olvidarMeses, vistasCapacidad } from "./vistas/capacidad.js";
 import { usuarios } from "./vistas/usuarios.js";
 
 const REFRESCO_MS = 60_000, ROTACION_MS = 20_000, DIAS_MAXIMO = 93;
 const $ = (id) => document.getElementById(id);
-const VISTAS = { panorama, usuarios, ...vistasMaquila, ...vistasVehiculos, ...vistasCapacidad };
+const VISTAS = { panorama, usuarios, ...vistasMaquila, ...vistasVehiculos, ...vistasCapacidad, ...vistasBodegas };
 
 /* Datos de ejemplo: solo existen en el servidor local (npm run dev), nunca en el sitio publicado. */
 const ejemplo = location.hostname === "localhost" && new URLSearchParams(location.search).has("ejemplo");
@@ -112,7 +113,7 @@ function navegar() {
   const grupo = grupoDe(vista);
   document.body.dataset.grupo = grupo;
   const enlace = (href, texto, g, ic) => `<a class="nav-grupo" href="#/${href}" data-grupo="${g}" ${grupo === g ? 'aria-current="true"' : ""}>${icono(ic)}${e(texto)}</a>`;
-  const ICONO = { mq: "fabrica", "3pd": "bodega" };
+  const ICONO = { mq: "fabrica", "3pd": "bodega", bodegas: "camion" };
   const bloque = (g, x) => {
     const suyas = permitidas().filter((k) => SECCIONES[k].grupo === g);
     return suyas.length ? `<div class="nav-bloque ${grupo === g ? "abierto" : ""}" data-grupo="${g}">${enlace(suyas[0], x.nombre, g, ICONO[g])}<div class="nav-secciones">${suyas.map((k) => `<a href="#/${k}" ${k === vista ? 'aria-current="page"' : ""}>${e(SECCIONES[k].nombre)}</a>`).join("")}</div></div>` : "";

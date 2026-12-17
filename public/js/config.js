@@ -22,9 +22,15 @@ export const SECCIONES = {
   "3pd.muelles": { grupo: "3pd", nombre: "Muelles y patio", detalle: "Qué está pasando ahora" },
   "3pd.vehiculos": { grupo: "3pd", nombre: "Vehículos", detalle: "Listado del periodo" },
   "3pd.tiempos": { grupo: "3pd", nombre: "Citas y tiempos", detalle: "Puntualidad y permanencia" },
+  "bodegas.j3": { grupo: "bodegas", nombre: "J3", detalle: "Vehículos y muelles de J3", bodega: "J3" },
+  "bodegas.j4": { grupo: "bodegas", nombre: "J4", detalle: "Vehículos y muelles de J4", bodega: "J4" },
+  "bodegas.b9": { grupo: "bodegas", nombre: "B9", detalle: "Vehículos y muelles de B9", bodega: "B9" },
 };
 
-export const GRUPOS = { mq: { nombre: "Maquila" }, "3pd": { nombre: "3PD" } };
+/* Muelles de cada bodega. Mandan sobre la configuración de RECEPCION-INLO. */
+export const MUELLES = { J3: 7, J4: 3, B9: 1 };
+
+export const GRUPOS = { mq: { nombre: "Maquila" }, "3pd": { nombre: "3PD" }, bodegas: { nombre: "Bodegas" } };
 
 /* Las que se asignan a cada persona (las mismas de supabase/kiosko.sql). */
 export const ASIGNABLES = Object.keys(SECCIONES).filter((s) => !SECCIONES[s].permiso);

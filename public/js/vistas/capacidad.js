@@ -1,5 +1,5 @@
 /* CAPACIDAD: la misma hoja para Maquila y 3PD (indicadores, ocupación, comparativo por mes e inconvenientes). */
-import { dec, dur, e, estado, falla, fecha, fechaHora, num, panel, pct, plan, tabla, vacio } from "../ui.js";
+import { cifra, cifras, dec, dur, e, estado, falla, fecha, fechaHora, num, panel, pct, plan, tabla, vacio } from "../ui.js";
 import { barras, columnas } from "../graficas.js";
 import { icono } from "../iconos.js";
 import { juntar } from "./maquila.js";
@@ -111,11 +111,20 @@ const maquila = {
 };
 
 /* ---------- 3PD ---------- */
-const tablaCobertura = (l) => tabla([
+const unidadDe = (s) => (s.unidad === "CARTON" ? "cajas" : String(s.unidad || "").toLowerCase());
+const enDias = (n) => `${dec(n)} ${Math.round(n * 10) === 10 ? "día" : "días"}`;
+/* Frente a la meta: cuántos días sobran por encima de la meta, o que está dentro. */
+const frenteMeta = (s, meta) => (s.cobertura === null ? estado("normal", "No salió en el periodo")
+  : s.cobertura > meta ? estado("malo", `${enDias(s.cobertura - meta)} de más`) : estado("bueno", "Dentro de la meta"));
+const tablaCobertura = (l, meta, corta = false) => tabla([
   { t: "SKU", v: (s) => `<b>${e(s.codigo)}</b><small>${e(s.nombre)}</small>` },
-  { t: "Saldo", c: "n", v: (s) => `${num(Math.round(s.saldo))} <small>${e(s.unidad === "CARTON" ? "cajas" : s.unidad.toLowerCase())}</small>` },
-  { t: "Salida por día", c: "n", v: (s) => dec(s.porDia) },
-  { t: "Días", c: "n", v: (s) => estado(s.nivel, s.cobertura === null ? "Sin salidas" : dec(s.cobertura)) }], l, "No hay inventario de J3 en el WMS.");
+  ...(corta ? [] : [
+    { t: "Hay hoy", c: "n", v: (s) => `${num(Math.round(s.saldo))} <small>${e(unidadDe(s))}</small>` },
+    { t: "Sale por día", c: "n", v: (s) => `${dec(s.porDia)} <small>${e(unidadDe(s))}</small>` }]),
+  { t: "Alcanza para", c: "n", v: (s) => (s.cobertura === null ? "Sin salidas" : enDias(s.cobertura)) },
+  { t: `Meta: ${dec(meta)} días o menos`, v: (s) => frenteMeta(s, meta) }], l, "No hay inventario de J3 en el WMS.");
+/* Lo mismo dicho en palabras, para quien no conoce el indicador. */
+const explicaCobertura = (meta, dd) => `Cuántos días alcanza lo que hay hoy en J3 si se sigue despachando como en los últimos ${num(dd)} días. La meta es ${dec(meta)} días o menos por SKU: si un SKU pasa de ${dec(meta)} días, hay más producto del que sale y ocupa posiciones de más.`;
 /* Los que entraron en los dos días de antes: pudieron amanecer en un muelle dentro del periodo. */
 async function vispera(api, r, perfil) {
   const antes = { desde: sumarDias(r.desde, -2), hasta: sumarDias(r.desde, -1) };
@@ -149,13 +158,16 @@ const tpd = {
         ${kpi("calendario", "Capacidad diaria usada", k.usoDiario === null ? "Sin configurar" : ent(k.usoDiario), k.capacidad ? `${dec(k.entradas / dias)} de ${num(k.capacidad)} vehículos` : "", "capacidad")}
         ${kpi("camion", "Vehículos despachados", num(k.despachados), `de ${num(k.entradas)} que entraron`, "despachados")}
         ${kpi("check", "Menos de 4 h en muelle", ent(k.meta.pct), k.meta.conMeta ? `${num(k.meta.enMeta)} de ${num(k.meta.conMeta)}` : "sin salidas", "muelle", "verde")}
-        ${cob ? kpi("caja", "Días de inventario", cob.total === null ? "Sin dato" : dec(cob.total), `meta ${dec(cob.meta)} por SKU`, "cobertura", cob.total !== null && cob.total <= cob.meta ? "verde" : "") : kpi("caja", "Días de inventario", "Sin dato", "sin conexión con el WMS")}
+        ${cob ? kpi("caja", "Días de inventario", cob.total === null ? "Sin dato" : enDias(cob.total), cob.total === null ? `meta ${dec(cob.meta)} días o menos` : cob.total > cob.meta ? `${enDias(cob.total - cob.meta)} sobre la meta de ${dec(cob.meta)}` : `meta ${dec(cob.meta)} días o menos`, "cobertura", cob.total !== null && cob.total <= cob.meta ? "verde" : "") : kpi("caja", "Días de inventario", "Sin dato", "sin conexión con el WMS")}
       </div>
       <div class="rejilla">
         ${panel("Despachados por día", dias > 1 ? columnas(k.porDia.map((x) => ({ x: fecha(x.dia), v: x.despachados, ref: k.capacidad || x.entradas, tip: `${fecha(x.dia)}: ${x.despachados} despachados de ${x.entradas} que entraron${k.capacidad ? `. Capacidad ${k.capacidad}` : ""}` })), { compacta: true, nombreV: "Despachados", nombreRef: k.capacidad ? "Capacidad diaria" : "Entraron", aria: "Vehículos despachados por día" }) : tabla([{ t: "Día", v: (x) => e(fecha(x.dia)) }, { t: "Entraron", c: "n", v: (x) => num(x.entradas) }, { t: "Despachados", c: "n", v: (x) => num(x.despachados) }, { t: "Adentro", c: "n", v: (x) => num(x.entradas - x.despachados) }], k.porDia, ""), { nota: hoyDentro ? "El día en curso va a medias." : "" })}
         ${panel("Ocupación por muelle", barras(k.muelles.lista.map((m) => ({ nombre: `Muelle ${m.n}`, v: m.ocupacion, nota: dur(m.minutos), tip: `Muelle ${m.n}: ocupado ${dur(m.minutos)}` })), { formato: ent }), { nota: `Tiempo ocupado sobre el transcurrido. ${conMq ? "Incluye Maquila." : "No incluye los vehículos de Maquila."}` })}
         ${!d.meses.error ? panel("Entradas y despachados por mes", !d.meses.some((m) => m.entradas) ? vacio("No hay vehículos en estos seis meses.") : columnas(d.meses.map((m) => ({ x: mesCorto(m.mes), v: m.despachados, ref: m.entradas, tip: `${mes(m.mes)}: ${num(m.despachados)} despachados de ${num(m.entradas)}` })), { compacta: true, nombreV: "Despachados", nombreRef: "Entraron", aria: "Entradas y despachados por mes" })) : panel("Entradas y despachados por mes", falla(d.meses.error))}
-        ${cob ? panel("Días de inventario por SKU", `<p>${num(cob.enMeta)} de ${num(cob.skus.length)} SKU en ${dec(cob.meta)} días o menos; ${num(cob.sobre)} por encima${cob.sinSalidas ? ` y ${num(cob.sinSalidas)} sin salidas en ${num(d.cob.dias)} días` : ""}.</p>${tablaCobertura(cob.skus.slice(0, 8))}<button type="button" class="enlace" data-dialogo="cobertura">Ver los ${num(cob.skus.length)} SKU</button>`, { nota: `Saldo de hoy sobre lo despachado por día del ${fecha(d.cob.desde)} al ${fecha(sumarDias(d.cob.hasta, -1))}.` }) : ""}
+        ${cob ? panel("Días de inventario por SKU", `<p class="explica">${e(explicaCobertura(cob.meta, d.cob.dias))}</p>${cifras(
+          cifra("Con días de más", `${num(cob.sobre)} SKU`, `más de ${dec(cob.meta)} días`),
+          cifra("Dentro de la meta", `${num(cob.enMeta)} SKU`, `${dec(cob.meta)} días o menos`),
+          ...(cob.sinSalidas ? [cifra("Sin salidas", `${num(cob.sinSalidas)} SKU`, `no salieron en ${num(d.cob.dias)} días`)] : []))}${tablaCobertura(cob.skus.slice(0, 8), cob.meta, true)}<button type="button" class="enlace" data-dialogo="cobertura">Ver los ${num(cob.skus.length)} SKU con lo que hay y lo que sale</button>`, { nota: `Primero los que tienen más días. Salidas del ${fecha(d.cob.desde)} al ${fecha(sumarDias(d.cob.hasta, -1))}.` }) : ""}
         ${panel("Inconvenientes", k.inconvenientes.length ? `<div class="lista">${k.inconvenientes.map((x) => problema(x.nombre, num(x.lista.length), "Ver los vehículos", `inc:${x.clave}`)).join("")}</div>` : vacio("No se registraron inconvenientes en el periodo."), { nota: cuando(rango) })}
         ${panel("Por tipo de operación", tabla([{ t: "Operación", v: (t) => `<b>${t.tipo === "Ambos" ? "Cargue y descargue" : t.tipo}</b>` }, { t: "Entraron", c: "n", v: (t) => num(t.entradas) }, { t: "Despachados", c: "n", v: (t) => num(t.despachados) }, { t: "Promedio en muelle", c: "n", v: (t) => dur(t.promedio) }], k.tipos, ""), { clase: "doble" })}
         ${!d.meses.error ? panel("Comparativo por mes", comparativo(d.meses, [
@@ -176,7 +188,7 @@ const tpd = {
     if (clave === "ocupacion") return { titulo: "Ocupación del periodo", nota: "Tiempo con vehículo sobre el tiempo transcurrido. Dos vehículos a la vez en el mismo muelle cuentan una sola vez.", cuerpo: tabla([{ t: "Muelle", v: (m) => `<b>${e(m.n)}</b>` }, { t: "Tiempo ocupado", c: "n", v: (m) => dur(m.minutos) }, { t: "Ocupación", c: "n", v: (m) => ent(m.ocupacion) }], k.muelles.lista, "") };
     if (clave === "cobertura" && d.cob && !d.cob.error) {
       const cob = resumenCobertura(d.cob);
-      return { titulo: `Días de inventario por SKU: meta ${dec(cob.meta)}`, nota: `Saldo de hoy en J3 (Iztech) sobre lo despachado por día del ${fecha(d.cob.desde)} al ${fecha(sumarDias(d.cob.hasta, -1))}. En total, ${cob.total === null ? "sin dato" : `${dec(cob.total)} días en cajas`}.${d.cob.truncado ? " El WMS devolvió demasiadas filas y se leyó solo una parte." : ""}`, cuerpo: tablaCobertura(cob.skus) };
+      return { titulo: `Días de inventario por SKU (meta: ${dec(cob.meta)} días o menos)`, nota: `${explicaCobertura(cob.meta, d.cob.dias)} Cálculo: lo que hay hoy en Iztech dividido entre lo que salió por día del ${fecha(d.cob.desde)} al ${fecha(sumarDias(d.cob.hasta, -1))}. Toda la bodega junta alcanza para ${cob.total === null ? "sin dato" : enDias(cob.total)} (en cajas).${d.cob.truncado ? " El WMS devolvió demasiadas filas y se leyó solo una parte." : ""}`, cuerpo: tablaCobertura(cob.skus, cob.meta) };
     }
     if (clave === "capacidad") {
       const dato = (t, v) => `<div><dt>${e(t)}</dt><dd>${v}</dd></div>`, alm = d.alm && !d.alm.error ? d.alm : null, total = totalDe(d.v);

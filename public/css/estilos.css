@@ -14,6 +14,7 @@ body { margin: 0; min-height: 100vh; background: var(--fondo); color: var(--tint
 [data-grupo="panorama"], [data-grupo="usuarios"] { --grupo: var(--marino); --grupo-claro: #e8edf4; }
 [data-grupo="mq"] { --grupo: var(--mq); --grupo-claro: var(--mq-claro); }
 [data-grupo="3pd"] { --grupo: var(--tpd); --grupo-claro: var(--tpd-claro); }
+[data-grupo="bodegas"] { --grupo: #0d7a5f; --grupo-claro: #e2f3ec; }
 h1, h2, h3, p, dl, dd, ol, ul { margin: 0; padding: 0; }
 ol, ul { list-style: none; }
 small { font-size: 0.85em; color: var(--tinta-2); }
@@ -55,11 +56,11 @@ button:disabled { opacity: 0.6; cursor: wait; }
 .marca { display: grid; place-items: center; background: #fff; border-radius: 10px; padding: 0.4rem; } .marca img { width: 6.4rem; height: auto; }
 #grupos { flex: 1; display: grid; align-content: start; gap: 0.5rem; overflow-y: auto; margin: 0 -0.2rem; padding: 0.2rem; }
 .nav-grupo { display: flex; align-items: center; gap: 0.7rem; min-height: 46px; padding: 0 0.7rem; border-radius: 8px; font: 700 1.15rem var(--titulo); }
-.nav-grupo .ic { width: 1.4rem; height: 1.4rem; } [data-grupo="mq"] > .nav-grupo .ic { color: #ff9a45; } [data-grupo="3pd"] > .nav-grupo .ic { color: #6db4ff; }
+.nav-grupo .ic { width: 1.4rem; height: 1.4rem; } [data-grupo="mq"] > .nav-grupo .ic { color: #ff9a45; } [data-grupo="3pd"] > .nav-grupo .ic { color: #6db4ff; } [data-grupo="bodegas"] > .nav-grupo .ic { color: #5fd3a8; }
 .riel .ic .clara { stroke: var(--marino); }
 .riel a:not(.marca):hover { background: var(--marino-2); }
 #grupos > .nav-grupo[aria-current] { background: #fff; color: var(--marino); }
-.nav-secciones { display: grid; margin-left: 1.35rem; border-left: 3px solid #2d4f87; } [data-grupo="mq"].abierto > .nav-secciones { border-color: #ff9a45; } [data-grupo="3pd"].abierto > .nav-secciones { border-color: #6db4ff; }
+.nav-secciones { display: grid; margin-left: 1.35rem; border-left: 3px solid #2d4f87; } [data-grupo="mq"].abierto > .nav-secciones { border-color: #ff9a45; } [data-grupo="3pd"].abierto > .nav-secciones { border-color: #6db4ff; } [data-grupo="bodegas"].abierto > .nav-secciones { border-color: #5fd3a8; }
 .nav-secciones a { display: flex; align-items: center; min-height: 40px; padding: 0 0.8rem; border-radius: 0 8px 8px 0; color: #d3def0; font-weight: 500; }
 .nav-secciones a[aria-current] { background: #fff; color: var(--marino); font-weight: 700; }
 #menu { position: relative; border-top: 1px solid #2d4f87; padding-top: 0.5rem; }
@@ -267,3 +268,4 @@ td { padding: 0.5rem 0.8rem; border-bottom: 1px solid var(--linea); vertical-ali
   .ficha summary { grid-template-columns: 1fr; gap: 0; padding: 0.6rem 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+.explica { max-width: 78ch; margin-bottom: 1rem; font-size: 1.02rem; } .explica + .cifras { margin-bottom: 1.1rem; }

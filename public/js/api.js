@@ -132,6 +132,7 @@ export const api = {
   },
 
   vehiculos: (segmento, { desde, hasta }) => rpc("kiosko_vehiculos", { segmento, desde, hasta }),
+  bodega: (bodega, { desde, hasta }) => rpc("kiosko_bodega", { bodega, desde, hasta }),
 
   maquila: (recurso, { desde, hasta }) => encolar(recurso, desde, hasta),
 

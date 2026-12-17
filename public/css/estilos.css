@@ -269,3 +269,4 @@ td { padding: 0.5rem 0.8rem; border-bottom: 1px solid var(--linea); vertical-ali
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 .explica { max-width: 78ch; margin-bottom: 1rem; font-size: 1.02rem; } .explica + .cifras { margin-bottom: 1.1rem; }
+.fuera { display: grid; gap: 0.4rem; margin-top: 0.9rem; } .fuera small { color: var(--tinta-2); margin-left: 0.3rem; }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cumpleMeta, delPeriodo, desfaseCita, diaOperativo, LIMITE_MIN, metaMuelle, muelles, nivel, operativos, promedioLugar, resumenCitas, situacion, tiempos } from "../public/js/calculo.js";
+import { cumpleMeta, delPeriodo, desfaseCita, fueraDeMuelles, diaOperativo, LIMITE_MIN, metaMuelle, muelles, nivel, operativos, promedioLugar, resumenCitas, situacion, tiempos } from "../public/js/calculo.js";
 import { celdaCsv, e } from "../public/js/ui.js";
 import maquila from "../netlify/functions/maquila.mjs";
 
@@ -50,8 +50,10 @@ test("muelles: J3 tiene 7, J4 3 y B9 1, y los del otro canal no salen libres", (
   assert.equal(muelles({ config: { muelles: 8 }, vehiculos: [] }).length, 7);
   assert.equal(muelles({ bodega: "J4", config: {}, vehiculos: [] }).length, 3);
   assert.equal(muelles({ bodega: "B9", config: {}, vehiculos: [] }).length, 1);
-  // Un vehículo en un muelle que no está en la cuenta no se pierde.
-  assert.deepEqual(muelles({ bodega: "B9", config: {}, vehiculos: [{ ubicacion: "Muelle", numeroMuelle: 4, horaSalida: null }] }).map((x) => x.n), ["1", "4"]);
+  // Un vehículo anotado en un muelle que no es de la bodega no abre un muelle de más: se avisa aparte.
+  const raro = { bodega: "B9", config: {}, vehiculos: [{ placa: "S86056", ubicacion: "Muelle", numeroMuelle: 4, horaSalida: null }, { placa: "OK1", ubicacion: "Muelle", numeroMuelle: 1, horaSalida: null }] };
+  assert.deepEqual(muelles(raro).map((x) => x.n), ["1"]);
+  assert.deepEqual(fueraDeMuelles(raro).map((v) => v.placa), ["S86056"]);
   assert.ok(m[1].vehiculo && m[4].otro && !m[0].vehiculo && !m[0].otro);
 });
 

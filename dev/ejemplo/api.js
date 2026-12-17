@@ -95,7 +95,7 @@ export const api = {
       J4: [vehiculo(50, "Otro", 60, { muelle: 1, placa: "JKL204" }), vehiculo(51, "Otro", 262, { muelle: 3, placa: "MNO318" }), vehiculo(52, "Otro", 30, { placa: "PQR451" }), vehiculo(53, "Otro", 200, { salio: 40, placa: "STU562" })],
       B9: [vehiculo(60, "Otro", 45, { muelle: 1, placa: "VWX673" }), vehiculo(61, "Otro", 25, { placa: "YZA784" }), vehiculo(62, "Otro", 300, { salio: 90, placa: "BCD895" })],
     };
-    const vehiculos = VACIO ? [] : b === "J3" ? [...ct(V3), ...ct(VM, "MQ")] : ct(OTRAS[b], b === "J4" ? "Alkosto" : "");
+    const vehiculos = VACIO ? [] : b === "J3" ? [...ct(V3), ...ct(VM, "MQ"), ...ct([vehiculo(32, "MQ", 50, { muelle: 10, placa: "S86056" })], "MQ")] : ct(OTRAS[b], b === "J4" ? "Alkosto" : "");
     return { ...base, bodega: b, config: { ...base.config, muelles: 0 }, muellesOtroCanal: [], vehiculos };
   },
   async maquila(recurso, r) { if (new URLSearchParams(location.search).get("ejemplo") === "sinmq") throw falla("MQ_SIN_CONFIGURAR", "Maquila todavía no está conectada al kiosko."); return VACIO ? sinNada[recurso] : MAQUILA[recurso](r); },

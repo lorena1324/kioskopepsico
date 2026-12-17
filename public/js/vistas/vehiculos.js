@@ -2,7 +2,7 @@ import { e, num, pct, dur, fechaHora, estado, cifra, cifraFiltro, cifras, panel,
 import { columnas, barras, reparto } from "../graficas.js";
 import { juntar } from "./maquila.js";
 import { ocupacionJ3 } from "../capacidad.js";
-import { aFecha, conOtroCanal, cumpleMeta, delPeriodo, desfaseCita, diaOperativo, enMuelle, enPatio, metaMuelle, muelles, noLlego, nombreTipologia, operativos, promedio, promedioLugar, resumenCitas, situacion, tiempos, tramoCita, TRAMOS } from "../calculo.js";
+import { aFecha, conOtroCanal, cumpleMeta, fueraDeMuelles, delPeriodo, desfaseCita, diaOperativo, enMuelle, enPatio, metaMuelle, muelles, noLlego, nombreTipologia, operativos, promedio, promedioLugar, resumenCitas, situacion, tiempos, tramoCita, TRAMOS } from "../calculo.js";
 
 const TEXTO_NIVEL = { normal: "Sin dato", bueno: "Menos de 4 h", medio: "4 h o más", malo: "4 h o más" };
 const solo3pd = (l) => l.filter((v) => v.canal === "3PD");
@@ -27,7 +27,14 @@ export function tableroMuelles(d, canal) {
       return `<li class="ocupado otro" tabindex="0" role="button" data-dialogo="muelle:${e(n)}"><b class="n">${e(n)}</b><strong>${e(a.placa)}</strong><span>${e([canalDe(a, canal), a.avanceTipo || a.tipo].filter(Boolean).join(", "))}</span>${estado(s.nivel, dur(s.min))}</li>`;
     }
     return otro ? `<li class="otro"><b class="n">${e(n)}</b><strong>Ocupado</strong><span>${canal === "mq" ? "Otro canal" : "Vehículo de Maquila"}</span></li>` : `<li class="libre"><b class="n">${e(n)}</b><strong>Libre</strong></li>`;
-  }).join("")}</ol>`;
+  }).join("")}</ol>${avisoFuera(d, canal)}`;
+}
+
+/* Un vehículo anotado en un muelle que no es de la bodega: se dice para que lo corrijan en RECEPCION-INLO. */
+function avisoFuera(d, canal) {
+  const l = fueraDeMuelles(d), bodega = d.bodega || "J3";
+  if (!l.length) return "";
+  return `<ul class="fuera">${l.map((v) => `<li>${estado("medio", `${v.placa}${canal === "bodega" || v.canal === "MQ" ? ` (${canalDe(v, canal === "bodega" ? "bodega" : "3pd")})` : ""} está anotado en el muelle ${v.numeroMuelle || "sin número"}, que no es de ${bodega}.`)} <small>Corregir el muelle en RECEPCION-INLO.</small></li>`).join("")}</ul>`;
 }
 
 /* Lo que se ve al tocar un muelle, aquí y en el panorama. */

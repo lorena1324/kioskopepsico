@@ -185,7 +185,7 @@ export const META_DIAS_INVENTARIO = 7.8;
 /* Días de inventario: saldo sobre salidas por día. El total se mide en cajas, la unidad de casi todo J3. */
 export function resumenCobertura(c, meta = META_DIAS_INVENTARIO) {
   const skus = c.skus.map((s) => ({ ...s, nivel: s.cobertura === null ? "normal" : s.cobertura <= meta ? "bueno" : "malo" }))
-    .sort((a, b) => (b.cobertura ?? Infinity) - (a.cobertura ?? Infinity));
+    .sort((a, b) => (b.cobertura ?? -1) - (a.cobertura ?? -1)); // los que no salieron van al final: ya tienen su cifra aparte
   const cajas = skus.filter((s) => s.unidad === "CARTON"), porDia = suma(cajas, (s) => s.porDia);
   return {
     meta, skus, total: porDia ? suma(cajas, (s) => s.saldo) / porDia : null,

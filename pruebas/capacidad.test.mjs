@@ -88,7 +88,7 @@ test("días de inventario: meta 7,8 por SKU; el total en cajas y los sin salidas
   const { resumenCobertura } = await import("../public/js/capacidad.js");
   const s = (codigo, saldo, porDia, unidad = "CARTON") => ({ codigo, unidad, saldo, porDia, cobertura: porDia ? saldo / porDia : null });
   const r = resumenCobertura({ skus: [s("a", 78, 10), s("b", 79, 10), s("c", 50, 0), s("d", 5, 1, "UND")] });
-  assert.deepEqual(r.skus.map((x) => [x.codigo, x.nivel]), [["c", "normal"], ["b", "malo"], ["a", "bueno"], ["d", "bueno"]]);
+  assert.deepEqual(r.skus.map((x) => [x.codigo, x.nivel]), [["b", "malo"], ["a", "bueno"], ["d", "bueno"], ["c", "normal"]]);
   assert.deepEqual([r.enMeta, r.sobre, r.sinSalidas, r.total], [2, 1, 1, (78 + 79 + 50) / 20]);
   assert.equal(resumenCobertura({ skus: [] }).total, null);
 });

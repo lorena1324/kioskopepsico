@@ -108,11 +108,16 @@ export function muelles(datos) {
   // Del otro canal llega solo el número; si quien mira también ve ese canal, llegan sus vehículos (delOtroCanal).
   const ajenos = (datos.delOtroCanal || []).filter(enMuelle);
   const otros = new Set([...(datos.muellesOtroCanal || []), ...ajenos.map((v) => v.numeroMuelle)].filter((n) => n !== null && n !== undefined && n !== "").map(String));
-  for (const n of [...ocupan.map((v) => String(v.numeroMuelle ?? "")), ...otros]) if (n && !lista.includes(n)) lista.push(n);
   return lista.map((n) => {
     const vehiculo = ocupan.find((v) => String(v.numeroMuelle) === n) || null;
     return { n, vehiculo, otro: otros.has(n), ajeno: (!vehiculo && ajenos.find((v) => String(v.numeroMuelle) === n)) || null };
   });
+}
+
+/* Vehículos que RECEPCION-INLO anotó en un muelle que no es de la bodega: no abren un muelle de más, se avisan aparte. */
+export function fueraDeMuelles(datos) {
+  const lista = new Set(muelles(datos).map((m) => m.n));
+  return [...datos.vehiculos, ...(datos.delOtroCanal || [])].filter((v) => enMuelle(v) && !lista.has(String(v.numeroMuelle ?? "")));
 }
 
 /* Suma al tablero de muelles los vehículos del otro canal, cuando quien mira tiene visión de los dos. */

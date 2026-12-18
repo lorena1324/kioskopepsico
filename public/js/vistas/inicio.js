@@ -3,8 +3,8 @@ import { e, num, pct, dur, fecha, fechaHora, estado, tabla, vacio } from "../ui.
 import { anillo, lineas } from "../graficas.js";
 import { icono, muelleSvg } from "../iconos.js";
 import { juntar } from "./maquila.js";
-import { detalleMuelle, dialogoJ3, situacionTexto } from "./vehiculos.js";
-import { conOtroCanal, diaOperativo, enMuelle, enPatio, nombreTipologia, resumenCitas, situacion, sumarDias, tiempos } from "../calculo.js";
+import { canalDe, detalleMuelle, dialogoJ3, situacionTexto } from "./vehiculos.js";
+import { conOtroCanal, diaOperativo, enMuelle, enPatio, fueraDeMuelles, nombreTipologia, resumenCitas, situacion, sumarDias, tiempos } from "../calculo.js";
 import { ocupacionJ3 } from "../capacidad.js";
 import { POSICIONES_J3 } from "../config.js";
 import { cambio, cumplimientoGeneral, estadoMaquila, evolucion, novedades, patioGeneral, rangoPrevio, vehiculosDe } from "../resumen.js";
@@ -12,6 +12,7 @@ import { cambio, cumplimientoGeneral, estadoMaquila, evolucion, novedades, patio
 const hay = (x) => x && !x.error;
 const cerrado = (r) => r.hasta < diaOperativo();
 const NIVEL = { alta: ["malo", "Alta"], media: ["medio", "Media"], baja: ["normal", "Baja"] };
+const BODEGAS = ["J3", "J4", "B9"];
 const DE_MAQUILA = ["mq.cumplimiento", "mq.averias", "mq.remisiones", "mq.inventario", "mq.vehiculos"], DE_3PD = ["3pd.muelles", "3pd.vehiculos", "3pd.tiempos"];
 
 /* ---------- datos ---------- */
@@ -37,6 +38,9 @@ async function cargar(api, r, { perfil, filtros }) {
   if (ve("mq.inventario")) p.i = api.maquila("inventario", r);
   if (ve("mq.vehiculos")) { p.vm = api.vehiculos("mq", r); p.vmAntes = api.vehiculos("mq", antes); }
   if (ve("3pd.")) { p.v = api.vehiculos("3pd", r); p.vAntes = api.vehiculos("3pd", antes); p.alm = totalPosiciones(p.v).then((t) => api.almacenamiento(t)); }
+  // Las otras bodegas: solo lo de ahora (muelles y patio), sin importar el periodo elegido.
+  const hoy = { desde: diaOperativo(), hasta: diaOperativo() };
+  for (const b of BODEGAS) if (perfil.secciones.includes(`bodegas.${b.toLowerCase()}`) && (b !== "J3" || !perfil.secciones.includes("3pd.muelles"))) p[`b${b}`] = api.bodega(b, hoy);
   if (cerrado(r)) { // un día a medias no se compara con uno completo
     if (p.c) p.cAntes = api.maquila("cumplimiento", antes);
     if (p.a) p.aAntes = api.maquila("averias", antes);
@@ -117,16 +121,27 @@ function tarjeta3pd(d, x, perfil) {
   return `<section class="op" data-grupo="3pd">${encabezado}<div class="op-cuerpo">${aro}<div class="renglones">${r.join("")}</div>${veh}</div></section>`;
 }
 
-/* El andén de J3 ahora mismo: cada puerta abre su detalle. */
-function anden(datos) {
-  const j = ocupacionJ3(datos), patio = datos.vehiculos.filter((v) => v.canal === "3PD" && enPatio(v)).length;
+/* El andén de una bodega ahora mismo: cada puerta abre su detalle.
+   J3 desde 3PD (con Maquila aparte); J4, B9, o J3 desde Bodegas, con todos los canales juntos. */
+function anden(datos, bodega = "J3", deBodegas = false) {
+  const j = ocupacionJ3(datos), patio = datos.vehiculos.filter((v) => (deBodegas || v.canal === "3PD") && enPatio(v)).length, fuera = fueraDeMuelles(datos);
+  const llave = (n) => (deBodegas ? `muelle:${bodega}:${n}` : `muelle:${n}`);
   const puertas = j.lista.map(({ n, vehiculo: v, otro, ajeno: a, ocupado }) => {
     const s = v ? situacion(v, datos.config) : null, sa = a ? situacion(a, datos.config) : null;
-    const texto = v ? `Muelle ${n}: ${v.placa}, ${dur(s.min)}` : a ? `Muelle ${n}: ${a.placa}, de Maquila, ${dur(sa.min)}` : otro ? `Muelle ${n}: vehículo de Maquila` : `Muelle ${n}: libre`;
+    const texto = v ? `Muelle ${n}: ${v.placa}${deBodegas ? `, ${canalDe(v, "bodega")}` : ""}, ${dur(s.min)}` : a ? `Muelle ${n}: ${a.placa}, de Maquila, ${dur(sa.min)}` : otro ? `Muelle ${n}: vehículo de Maquila` : `Muelle ${n}: libre`;
     const clase = v ? s.nivel : a ? `otro ${sa.nivel}` : otro ? "otro" : "libre";
-    return `<button type="button" class="muelle ${clase}" data-grupo="${otro && !v ? "mq" : "3pd"}" data-dialogo="muelle:${e(n)}" data-tip="${e(texto)}" aria-label="${e(texto)}"><b class="num">${e(n)}</b>${muelleSvg(ocupado)}<strong>${v ? e(v.placa) : a ? e(a.placa) : otro ? "Maquila" : "Libre"}</strong><small>${v ? e(dur(s.min)) : a ? `Maquila, ${e(dur(sa.min))}` : "&nbsp;"}</small></button>`;
+    return `<button type="button" class="muelle ${clase}" data-grupo="${otro && !v ? "mq" : "3pd"}" data-dialogo="${e(llave(n))}" data-tip="${e(texto)}" aria-label="${e(texto)}"><b class="num">${e(n)}</b>${muelleSvg(ocupado)}<strong>${v ? e(v.placa) : a ? e(a.placa) : otro ? "Maquila" : "Libre"}</strong><small>${v ? e(dur(s.min)) : a ? `Maquila, ${e(dur(sa.min))}` : "&nbsp;"}</small></button>`;
   }).join("");
-  return `<section class="anden"><header><h2>Muelles de J3 ahora</h2><p>${num(j.ocupados)} de ${num(j.total)} ocupados, ${num(patio)} de 3PD en patio</p><ul class="clave"><li class="bueno">Menos de 4 h</li><li class="malo">4 h o más</li><li class="otro">Maquila</li></ul><a class="enlace" href="#/3pd.muelles">Ver muelles y patio</a></header><div class="puertas" style="--n:${j.total}">${puertas}</div></section>`;
+  const aviso = fuera.length ? `<p class="fuera-anden">${estado("medio", `${fuera.map((v) => `${v.placa} en el muelle ${v.numeroMuelle}`).join(", ")}: no es muelle de ${bodega}`)}</p>` : "";
+  return `<section class="anden" data-bodega="${bodega}"><header><h2>Muelles de ${bodega} ahora</h2><p>${num(j.ocupados)} de ${num(j.total)} ocupados, ${num(patio)}${deBodegas ? "" : " de 3PD"} en patio</p>${deBodegas ? "" : `<ul class="clave"><li class="bueno">Menos de 4 h</li><li class="malo">4 h o más</li><li class="otro">Maquila</li></ul>`}<a class="enlace" href="#/${deBodegas ? `bodegas.${bodega.toLowerCase()}` : "3pd.muelles"}">Ver ${bodega}</a></header>${aviso}<div class="puertas" style="--n:${j.total}">${puertas}</div></section>`;
+}
+
+/* Las demás bodegas que puede ver: J4 y B9 caben juntas en una fila. */
+function andenesBodegas(d) {
+  const l = BODEGAS.filter((b) => d[`b${b}`]);
+  if (!l.length) return "";
+  const una = (b) => (hay(d[`b${b}`]) ? anden(d[`b${b}`], b, true) : `<section class="anden"><header><h2>Muelles de ${b} ahora</h2><p>${e(d[`b${b}`].error.message)}</p></header></section>`);
+  return `${l.includes("J3") ? una("J3") : ""}${l.some((b) => b !== "J3") ? `<div class="andenes">${l.filter((b) => b !== "J3").map(una).join("")}</div>` : ""}`;
 }
 
 const itemNovedad = (a) => `<a class="novedad ${NIVEL[a.gravedad][0]}" href="#/${a.seccion}">${icono(a.gravedad === "alta" ? "alerta" : a.gravedad === "media" ? "reloj" : "info")}<span><b>${e(a.titulo)}</b><small>${a.grupo === "mq" ? "Maquila" : "3PD"}: ${e(a.detalle)}</small></span><em>${NIVEL[a.gravedad][1]}</em></a>`;
@@ -152,6 +167,7 @@ function pintar(d, { perfil, rango, filtros }) {
     </div>
     <div class="ops">${ve("mq.") ? tarjetaMaquila(d, x, perfil) : ""}${ve("3pd.") ? tarjeta3pd(d, x, perfil) : ""}</div>
     ${hay(d.v) && perfil.secciones.includes("3pd.muelles") ? anden(conOtroCanal(d.v, d.vm)) : ""}
+    ${andenesBodegas(d)}
     <div class="bajos">
       ${d.ev ? `<section class="evolucion"><header><h2>Evolución del servicio</h2><div class="opciones" role="group" aria-label="Días de la evolución">${[7, 30, 90].map((n) => `<button type="button" data-poner="dias=${n}" aria-pressed="${n === dias}">${n} días</button>`).join("")}</div></header>
         ${hay(d.ev) ? lineas(d.ev.puntos, series) : vacio(d.ev.error.message)}</section>` : ""}
@@ -183,6 +199,8 @@ export function dialogoAlmacen(a) {
 function dialogo(clave, d, { rango, perfil }) {
   if (clave === "j3") return hay(d.v) ? dialogoJ3(conOtroCanal(d.v, d.vm)) : null;
   if (clave === "almacen") return d.alm ? dialogoAlmacen(d.alm) : null;
+  const mb = /^muelle:(J3|J4|B9):(.+)$/.exec(clave);
+  if (mb) return hay(d[`b${mb[1]}`]) ? detalleMuelle(d[`b${mb[1]}`], mb[2], "bodega") : null;
   if (clave.startsWith("muelle:")) return hay(d.v) ? detalleMuelle(conOtroCanal(d.v, d.vm), clave.slice(7), "3pd") : null;
   const x = armar(d, rango);
   const filas = [...(x.v3 ? x.v3.lista.map((v) => ({ v, grupo: "3PD", config: d.v.config })) : []), ...(x.vm ? x.vm.lista.map((v) => ({ v, grupo: "Maquila", config: d.vm.config })) : [])];
